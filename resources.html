@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resources · Neon on Vercel</title>
+<meta name="description" content="An annotated list of every source the module rests on: Neon&#x27;s and Vercel&#x27;s documentation for the plan, the integration, connections and branches, the PostgreSQL manual, node-postgres, and Claude&#x27;s tool use, each with a note on why to open it and who is speaking.">
+<link rel="stylesheet" href="assets/css/course.css">
+<script src="assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="setup.html">Setup</a></li>
+        <li><a href="index.html#lessons">Lessons</a></li>
+        <li><a href="index.html#demos">Demos</a></li>
+        <li><a href="assignments.html">Assignment</a></li>
+        <li><a href="tutor.html">AI tutor</a></li>
+        <li><a href="reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="reference/glossary.html">Glossary</a></li>
+        <li><a href="resources.html" aria-current="true">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Annotated list</p>
+  <h1>What the module rests on</h1>
+  <p class="lede">Every page the module was built from, each with a note on what it is good for and who is speaking. If you have an hour, read the first section and stop.</p>
+
+  <div class="callout">
+    <p class="callout-title">Three things to know about these sources</p>
+    <ul>
+      <li><strong>Almost all of it is vendor documentation.</strong> Neon documents Neon, Vercel documents Vercel and Anthropic documents Claude. Each is the best record of what its product does today, and none will tell you when you would be better off without it. The PostgreSQL manual is the exception: it is the project's own reference, and it describes the database, not anyone's service.</li>
+      <li><strong>These products change by the month.</strong> Many of the Neon and Vercel pages below were revised in the weeks before we read them, and Neon's documentation now writes of <q><a href="https://neon.com/docs/llms.txt">Lakebase Postgres on Neon, from Databricks</a></q>. When a page here disagrees with the live product, the product wins: tell your instructor. For a command, the tool's own <code class="nb">--help</code> is the authority.</li>
+      <li><strong>Every link was opened and read on 24 December 2026.</strong> Pages move. If a link has died, the title is enough to find the text again. The PostgreSQL links follow the current version, which was 19 on that day; Neon gives a new database version 18.</li>
+    </ul>
+  </div>
+
+  <nav aria-label="On this page">
+    <ul>
+      <li><a href="#start">If you only have an hour</a></li>
+      <li><a href="#neon">Neon: the plan, the compute and the names</a></li>
+      <li><a href="#connecting">Connecting from Vercel</a></li>
+      <li><a href="#schema">Schema and migrations</a></li>
+      <li><a href="#queries">Queries</a></li>
+      <li><a href="#tools">The chatbot's tools</a></li>
+      <li><a href="#branches">Branches, limits and recovery</a></li>
+      <li><a href="#local">On your own machine</a></li>
+    </ul>
+  </nav>
+
+  <h2 id="start">If you only have an hour</h2>
+  <p>Six pages, one for each lesson, in the order of the lessons.</p>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://neon.com/faqs/free-plan-limits-and-quotas">Neon, What are the limits and quotas for Neon's Free plan?</a></h3>
+      <p>The numbers behind <a href="lessons/0001-why-postgres-and-what-neon-gives-you.html">lesson 1</a>, on one page: 100 CU-hours, 1 GB, 10 branches, 5 idle minutes, 6 hours of history. It also says what happens when you reach each limit, and ends the list with <q>None of these limits delete your data.</q></p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> Neon, updated 7 December 2026 · free · vendor documentation for its own plan</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/vercel-managed-integration">Neon, Connecting with the Vercel-Managed Integration</a></h3>
+      <p>The page behind <a href="lessons/0002-connect-from-install-to-first-query.html">lesson 2</a>: what installing creates, which variables it sets, what the <strong>Sensitive</strong> switch does, and the one tick box that decides whether previews get a database branch of their own. Read the part on preview branching twice.</p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> Neon, updated 23 December 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">PostgreSQL manual, Constraints</a></h3>
+      <p>Check, not-null, unique, primary key and foreign key. Every rule in the kit's two tables is one of these five. Read it beside <a href="lessons/0003-schema-and-migrations.html">lesson 3</a>.</p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://node-postgres.com/features/queries">node-postgres, Queries</a></h3>
+      <p>How a value travels beside the query text as <code>$1</code>, and the warning that explains why: <q>you will want to avoid string concatenating parameters into the query text directly.</q> It is the habit behind every statement in the store, which <a href="lessons/0004-the-four-verbs-in-sql.html">lesson 4</a> reads, and the one that keeps a model's words out of your SQL.</p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> node-postgres.com · free · the library's own documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works">Claude Docs, How tool use works</a></h3>
+      <p>The contract in a paragraph: <q>The model never runs anything on its own.</q> It also describes the loop that the kit's <code class="nb">lib/chat.ts</code> follows, which runs tools only while the stop reason is <code>tool_use</code>. Read it before <a href="lessons/0005-the-chatbot-calls-tools.html">lesson 5</a>.</p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> Anthropic · free · vendor documentation for its own product</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/introduction/branching">Neon, Branching</a></h3>
+      <p>What a branch is, <q>a copy-on-write clone of your data</q>, what making one costs its parent, and a caution about identity columns that matters as soon as you compare two branches. Read it with <a href="lessons/0006-branches-limits-and-recovery.html">lesson 6</a>.</p>
+      <p class="meta"><span class="tag pick">Start here</span> <span class="tag">Docs</span> Neon, updated 19 December 2026 · free · vendor documentation</p>
+    </li>
+  </ul>
+
+  <h2 id="neon">Neon: the plan, the compute and the names</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://neon.com/docs/introduction/scale-to-zero">Neon, Scale to Zero</a></h3>
+      <p>Two claims to hold Neon to: an idle database <q>automatically scales to zero after 5 minutes</q>, and on the next query it <q>reactivates automatically within a few hundred milliseconds.</q> Our own first query after a sleep took more than a second over the public internet, so measure yours.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 19 December 2026 · free · vendor documentation; the timing is the vendor's own figure</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/benchmarking-latency">Neon, Benchmarking latency in Neon's serverless Postgres</a></h3>
+      <p>Separates a cold query from a warm one and puts a figure on the cold one: <q>several hundred milliseconds of latency</q>. Open it before you time anything, so that you know which of the two you are timing.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/scale-to-zero-guide">Neon, Configuring Scale to Zero for Neon computes</a></h3>
+      <p>The setting behind the behaviour: 300 seconds by default, 60 at the least, a week at the most. On the Free plan it is fixed, so this page is for the day you pay.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation; the options it describes belong to paid plans</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/concepts/the-object-model">Neon, The Neon object model</a></h3>
+      <p>The nesting from the top: organisation, project, branch, and on each branch a compute, databases and roles. Open it when the Vercel dashboard and the Neon Console seem to disagree about what a database is.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/postgresql/postgres-version-policy">Neon, Postgres version support</a></h3>
+      <p>Which versions Neon runs and which one a new project gets: 18 on the day we read it. Look here whenever the PostgreSQL manual describes something your database does not have.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/llms.txt">Neon, the documentation index for agents</a></h3>
+      <p>A plain-text list of every documentation page, written for coding agents to read. Add <code>.md</code> to the address of a documentation page and you get that page as Markdown, which is how Neon's pages were read for this module.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/reference/claimable-neon">Neon, Claimable Neon</a></h3>
+      <p>A Postgres 18 database with no account, which expires after 72 hours unless someone claims it. The Neon recordings on this site were made on one. It could not branch or restore before it was claimed, so it is for trying a connection, not for lesson 6.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 10 December 2026 · free · vendor documentation</p>
+    </li>
+  </ul>
+
+  <h2 id="connecting">Connecting from Vercel</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://neon.com/docs/guides/vercel-overview">Neon, Integrating Neon with Vercel</a></h3>
+      <p>The three ways to join the two, side by side: Vercel-Managed, Neon-Managed and manual. They differ in who bills you and in who deletes a preview branch. This module uses the first; read the table before you inherit a project that uses another.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 8 December 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://vercel.com/docs/marketplace-storage">Vercel, Storage on Vercel Marketplace</a></h3>
+      <p>Vercel's account of the same step. It says in one sentence what <code>vercel install neon</code> does: it <q>installs the integration if it isn't already on your team, provisions the resource, connects it to the currently linked project, and runs <code>vercel env pull</code> to sync credentials into <code>.env.local</code>.</q> The page and the CLI spell the plan option differently, so trust <code>vercel install neon --help</code>.</p>
+      <p class="meta"><span class="tag">Docs</span> Vercel, updated 16 December 2026 · free · vendor documentation for its own marketplace</p>
+    </li>
+    <li>
+      <h3><a href="https://vercel.com/docs/cli/env">Vercel, vercel env</a></h3>
+      <p>The reference for <code>vercel env pull</code>. It explains the placeholder you may find in <code>.env.local</code> when a value cannot be sent back: <q>If there's no local value, it writes a placeholder for you to replace.</q></p>
+      <p class="meta"><span class="tag">Docs</span> Vercel · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/vercel-oidc">Neon, Connect from Vercel with OIDC tokens</a></h3>
+      <p>Read one section, on environment variables. It is where Neon says that a pull returns <code>[SENSITIVE]</code> for Production and Preview, and real values for Development. The rest describes a way to sign in without a password, which this module does not use.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation; the feature itself is in beta</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/connect/connection-pooling">Neon, Connection pooling</a></h3>
+      <p>The page to keep open during lesson 2: which string is pooled, what PgBouncer's transaction mode will not do, and the table of <code>max_connections</code> by compute size. Come back to it when an error mentions reserved connection slots.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/vercel-connection-methods">Neon, Connecting to Neon from Vercel</a></h3>
+      <p>Neon's recommendation for functions on Fluid compute: an ordinary TCP connection with node-postgres, and a pool. It counts the round trips each method needs before a first result, and adds its own caution: <q>measure your own app before you choose.</q></p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 18 November 2026 · free · vendor documentation; the timings are from the vendor's own test</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/connect/choose-connection">Neon, Choosing your connection method</a></h3>
+      <p>A decision table by platform. It also advises against a pool in your code on top of a pooled string. Neon's guide for Vercel pairs the two anyway, with a small pool, and so does the kit: two pages from one vendor that you have to reconcile yourself.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 6 November 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package">Vercel, @vercel/functions API Reference (Node.js)</a></h3>
+      <p>Where <code>attachDatabasePool</code> is documented, with four pieces of advice that the kit's <code class="nb">lib/connect.ts</code> follows: make the pool outside the request handler, attach it, release every client in a <code>finally</code> block, and keep the pool small.</p>
+      <p class="meta"><span class="tag">Docs</span> Vercel, updated 16 December 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://vercel.com/docs/fluid-compute">Vercel, Fluid compute</a></h3>
+      <p>Why one function instance can serve several requests at once, which is what makes a pool worth having. It is on by default for new projects.</p>
+      <p class="meta"><span class="tag">Docs</span> Vercel · free · vendor documentation for its own product</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/serverless/serverless-driver">Neon, Neon serverless driver</a></h3>
+      <p>The other driver, which can send each query as a web request instead of holding a connection open. The kit uses it in one command, <code>npm run db:ping</code>, to time it beside node-postgres. Read it if you deploy somewhere without Fluid compute.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 2 December 2026 · free · vendor documentation for its own driver</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/security/security-checklist">Neon, Security checklist</a></h3>
+      <p>One line of it changed the kit: <q>encryption alone doesn't verify the server.</q> It is why the kit asks for <code class="nb">sslmode=verify-full</code> whatever the connection string says.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/node">Neon, Connect a Node.js application to Neon</a></h3>
+      <p>Explains the long <code>SECURITY WARNING</code> that current versions of node-postgres print for <code>sslmode=require</code>, and the one-word change that ends it. The <a href="https://neon.com/docs/guides/nextjs">guide for Next.js</a> carries the same note.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+  </ul>
+
+  <h2 id="schema">Schema and migrations</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/ddl-identity-columns.html">PostgreSQL manual, Identity Columns</a></h3>
+      <p>What <code>GENERATED ALWAYS AS IDENTITY</code> means, and how <code>ALWAYS</code> differs from <code>BY DEFAULT</code>: it <q>provides some more protection against accidentally inserting an explicit value.</q></p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/functions-sequence.html">PostgreSQL manual, Sequence Manipulation Functions</a></h3>
+      <p>Why ids have gaps, from the people who built them: a number taken by a transaction that later fails <q>is not reclaimed for re-use</q>. It settles any argument about counting rows by their ids.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/tutorial-transactions.html">PostgreSQL manual, Transactions</a></h3>
+      <p>The tutorial's account, with the sentence to remember: <q>The essential point of a transaction is that it bundles multiple steps into a single, all-or-nothing operation.</q> Correcting a day in the kit is exactly that: a delete and an insert that succeed or fail together.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/sql-altertable.html">PostgreSQL manual, ALTER TABLE</a></h3>
+      <p>The reference for changing a table that already holds rows. The kit's second migration adds a column in three steps: empty, then filled, then <code>NOT NULL</code>. This page says what adding a column with a default does to the rows already there.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/explicit-locking.html">PostgreSQL manual, Explicit Locking</a></h3>
+      <p>Read the part on advisory locks, so called <q>because the system does not enforce their use</q>. The kit's migrator takes the transaction-level kind, so that two builds cannot migrate one database at the same moment.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/datatype-numeric.html">PostgreSQL manual, Numeric Types</a></h3>
+      <p>The rules for a number that does not fit its column. We saw <code>1500.5</code> yards go into an <code>integer</code> column and come out as <code>1501</code>. That is our observation and not a quotation from this page, which is where to check what your own types will do.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://vercel.com/docs/builds/configure-a-build">Vercel, Configuring a Build</a></h3>
+      <p>How Vercel decides what to run when it builds, and the rule the kit relies on to migrate first: <q>The <code>buildCommand</code> property in <code>vercel.json</code> or <code>vercel.ts</code> takes precedence over the dashboard setting for deployments from that commit.</q></p>
+      <p class="meta"><span class="tag">Docs</span> Vercel · free · vendor documentation</p>
+    </li>
+  </ul>
+
+  <h2 id="queries">Queries</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://node-postgres.com/features/types">node-postgres, Data Types</a></h3>
+      <p>Why a <code>date</code> comes back as a JavaScript <code>Date</code> in the machine's own time zone, and the way round it that the store uses: cast the column to text in the SQL.</p>
+      <p class="meta"><span class="tag">Docs</span> node-postgres.com · free · the library's own documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://node-postgres.com/features/transactions">node-postgres, Transactions</a></h3>
+      <p>Two sentences carry the page: <q>You must use the same client instance for all statements within a transaction.</q> and <q>Do not use transactions with the <code>pool.query</code> method.</q> The kit's <code class="nb">lib/db-postgres.ts</code> checks one client out for that reason.</p>
+      <p class="meta"><span class="tag">Docs</span> node-postgres.com · free · the library's own documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://node-postgres.com/features/pooling">node-postgres, Pooling</a></h3>
+      <p>What a pool is for, and the one mistake that empties it: <q>If you don't release the client your application will leak them</q>.</p>
+      <p class="meta"><span class="tag">Docs</span> node-postgres.com · free · the library's own documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/sql-insert.html">PostgreSQL manual, INSERT</a></h3>
+      <p>The reference for <code>ON CONFLICT</code>. The current page also describes <code>ON CONFLICT DO SELECT</code>, which the <a href="https://www.postgresql.org/docs/18/sql-insert.html">page for version 18</a> does not have. Neon gave us 18, so the kit follows a refused insert with a second <code>SELECT</code>. Read the manual for the version you run.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual, in two versions</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/sql-expressions.html">PostgreSQL manual, Value Expressions</a></h3>
+      <p>The grammar of an aggregate call, including the two clauses the panel is built from: <code>FILTER</code>, and <code>DISTINCT</code> inside the brackets.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/functions-aggregate.html">PostgreSQL manual, Aggregate Functions</a></h3>
+      <p>The list, with the type each one returns. <code>count</code> returns a <code>bigint</code>, which node-postgres hands to JavaScript as a string until you cast it.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/datatype-datetime.html">PostgreSQL manual, Date/Time Types</a></h3>
+      <p><code>date</code> beside <code>timestamp with time zone</code>, and the sentence that explains the second: <q>All timezone-aware dates and times are stored internally in UTC.</q></p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/functions-datetime.html">PostgreSQL manual, Date/Time Functions and Operators</a></h3>
+      <p><code>date_trunc</code>, and under <code>EXTRACT</code> the definition that the week-by-week view depends on: <q>ISO weeks start on Mondays</q>.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+    <li>
+      <h3><a href="https://www.postgresql.org/docs/current/functions-srf.html">PostgreSQL manual, Set Returning Functions</a></h3>
+      <p><code>generate_series</code>: <q>Generates a series of values from <em>start</em> to <em>stop</em>, with a step size of <em>step</em>.</q> It is how a query can return a row for a week in which nothing happened.</p>
+      <p class="meta"><span class="tag">Docs</span> PostgreSQL Global Development Group · free · the project's own manual</p>
+    </li>
+  </ul>
+
+  <h2 id="tools">The chatbot's tools</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use">Claude Docs, Strict tool use</a></h3>
+      <p>What <code>strict: true</code> promises about the arguments a tool receives, and the warning that goes with it: <q>Run the tool calls in a response only if the stream ends with <code>message_stop</code> and the stop reason is <code>tool_use</code>.</q></p>
+      <p class="meta"><span class="tag">Docs</span> Anthropic · free · vendor documentation for its own product</p>
+    </li>
+    <li>
+      <h3><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls">Claude Docs, Handle tool calls</a></h3>
+      <p>How to send a result back, and what to do when the tool failed: mark it with <code>is_error</code>, <q>include what went wrong and what Claude should try next</q>, and <q>limit how many retries your loop allows.</q> It also tells you to treat whatever a tool returns as untrusted.</p>
+      <p class="meta"><span class="tag">Docs</span> Anthropic · free · vendor documentation for its own product</p>
+    </li>
+    <li>
+      <h3><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools">Claude Docs, Define tools</a></h3>
+      <p><q>Provide extremely detailed descriptions. This is by far the most important factor in tool performance.</q> Hold the four descriptions in the kit's <code class="nb">lib/tools.ts</code> up against that advice.</p>
+      <p class="meta"><span class="tag">Docs</span> Anthropic · free · vendor documentation for its own product</p>
+    </li>
+    <li>
+      <h3><a href="https://platform.claude.com/docs/en/about-claude/pricing">Claude Docs, Pricing</a></h3>
+      <p>Prices change, so check this page before you quote one. No call to Claude was made for this module: the replies in the recordings come from the kit's scripted model, and no figure on these pages comes from a bill.</p>
+      <p class="meta"><span class="tag">Docs</span> Anthropic · free · the vendor's own price list</p>
+    </li>
+  </ul>
+
+  <h2 id="branches">Branches, limits and recovery</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://neon.com/docs/postgres/backup-restore/branch-restore">Neon, Instant restore</a></h3>
+      <p>What a restore does to a branch, with the vendor's own emphasis: <q>a <em>complete</em> overwrite of the database timeline, not a merge or refresh.</q> Also the name of the backup branch it leaves behind, and what happens to connections that are open at the time.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 22 December 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/guides/vercel-branch-cleanup">Neon, Managing Vercel preview branch cleanup</a></h3>
+      <p>When preview branches are deleted, and why on a small project they may never be: <q>a project with fewer than about 20 preview deployments may never auto-delete any preview branch</q>. With 10 branches to a project, that matters. The page gives a GitHub Action that deletes the branch when its pull request closes.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon, updated 18 November 2026 · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/manage/computes">Neon, Manage computes</a></h3>
+      <p>The limit on computes that are active at the same moment, and the error you see when preview branches take you over it. Computes on the default branch do not count.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/cli/branches">Neon, Neon CLI command: branches</a></h3>
+      <p>Every branch command with its options: list, create, reset, restore, delete. Its neighbour, <a href="https://neon.com/docs/cli/connection-string">connection-string</a>, prints the string for a branch. On a Vercel-managed project the CLI needs an API key, because <code>neon login</code> does not work there.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation; the commands were read, not run, for this site</p>
+    </li>
+    <li>
+      <h3><a href="https://neon.com/docs/manage/api-keys">Neon, Manage API Keys</a></h3>
+      <p>Where to make the key the CLI needs, and a warning to act on at once: <q>Each key's secret is shown only once at creation</q>.</p>
+      <p class="meta"><span class="tag">Docs</span> Neon · free · vendor documentation</p>
+    </li>
+  </ul>
+
+  <h2 id="local">On your own machine</h2>
+  <ul class="resource-list">
+    <li>
+      <h3><a href="https://pglite.dev">PGlite</a></h3>
+      <p>Postgres compiled to WebAssembly, which is what the kit runs when <code>DATABASE_URL</code> begins <code>pglite:</code>. It is why every command and every test works before you have an account anywhere. One process at a time, and never on Vercel.</p>
+      <p class="meta"><span class="tag">Code</span> pglite.dev · free · the project's own site</p>
+    </li>
+    <li>
+      <h3><a href="downloads/swimstore-kit.zip">The swimstore kit</a></h3>
+      <p>The working example behind every lesson: the app, the store, the migrations, the tests and the assignment brief. Its README lists the commands and five rules the code keeps. Start at <a href="setup.html">Setup</a>.</p>
+      <p class="meta"><span class="tag">Code</span> this module · free · written for the course; the swimmers and their swims are invented</p>
+    </li>
+  </ul>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="reference/glossary.html"><span>Reference</span>Glossary</a>
+    <a class="next" href="index.html"><span>Back to</span>Course home</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

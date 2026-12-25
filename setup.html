@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · Neon on Vercel</title>
+<meta name="description" content="Set up for the module in about 45 minutes: Node.js 24, the swimstore starter kit, its checks passing, and a first swim logged in a private Postgres on your own machine with no account anywhere. Then what to have ready for the lab: a Vercel account, the Vercel CLI and a GitHub repository. With the recorded output of each step and a table of things that go wrong.">
+<link rel="stylesheet" href="assets/css/course.css">
+<script src="assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="setup.html" aria-current="true">Setup</a></li>
+        <li><a href="index.html#lessons">Lessons</a></li>
+        <li><a href="index.html#demos">Demos</a></li>
+        <li><a href="assignments.html">Assignment</a></li>
+        <li><a href="tutor.html">AI tutor</a></li>
+        <li><a href="reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="reference/glossary.html">Glossary</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Before class · about 45 minutes</p>
+  <h1>Set up the kit and check it runs</h1>
+  <p class="lede">The kit is a small Next.js app, a swim-log chatbot whose data lives in Postgres. You can install it, test it and log a swim before you have an account anywhere. Do that first. The accounts come in the lab.</p>
+
+  <div class="callout win">
+    <p class="callout-title">You are ready for class when</p>
+    <ul>
+      <li><code>npm run check</code> ends with 54 tests passed and a list of routes.</li>
+      <li>You have logged a swim from the terminal and seen the panel add it up.</li>
+      <li>You have read <a href="lessons/0001-why-postgres-and-what-neon-gives-you.html">lesson 1</a>.</li>
+    </ul>
+  </div>
+
+  <h2 id="need">What you need</h2>
+  <ul>
+    <li><strong>Node.js 24.</strong> Check with <code>node --version</code>. The kit's <code>package.json</code> asks for 24.x.</li>
+    <li><strong>A terminal.</strong> The commands below are written for bash. On Windows they work in Git Bash as they are, and the one line that differs in PowerShell is noted.</li>
+    <li><strong>No account, no key, no database server.</strong> The kit carries its own Postgres, <a href="reference/glossary.html#pglite">PGlite</a>, which runs inside Node.js, and a <a href="reference/glossary.html#scripted-model">scripted stand-in</a> for the model.</li>
+  </ul>
+
+  <h2 id="kit">Get the kit</h2>
+  <ol>
+    <li><strong>Download</strong> <a href="downloads/swimstore-kit.zip">swimstore-kit.zip</a> and unzip it. You get a folder called <code class="nb">swimstore-kit</code>.</li>
+    <li><strong>Install</strong> exactly the versions in the lock file:
+      <pre><code>cd swimstore-kit
+npm ci</code></pre></li>
+    <li><strong>Run the gate.</strong> It type-checks, runs the tests and builds the app. Nothing in it needs a database you have to start: each test file gets a fresh Postgres in memory.
+      <pre><code>npm run check</code></pre></li>
+  </ol>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · a fresh unzip · Windows 11, Node.js 24.15.0 · the build's progress lines left out</p>
+<pre><code><span class="cmd">$ npm ci</span>
+
+added 110 packages, and audited 111 packages in 1m
+
+found 0 vulnerabilities
+
+<span class="cmd">$ npm run check</span>
+
+&gt; swimstore-kit@1.0.0 check
+&gt; npm run typecheck &amp;&amp; npm test &amp;&amp; npm run build
+
+✓ Types generated successfully
+
+ Test Files  5 passed (5)
+      Tests  54 passed (54)
+   Duration  13.47s (tests 95%, transform 3%, import 2%)
+
+▲ Next.js 16.4.6 (Turbopack)
+✓ Compiled successfully in 4.9s
+
+Route (app)
+<span class="tbl">┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/chat
+├ ƒ /api/export
+├ ƒ /api/health
+└ ƒ /api/panel</span>
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand</code></pre>
+  </div>
+  <p>The kit pins Next.js to 16.4.6 on purpose. Versions 16.0.0 to 16.4.4 carry published security advisories, two of them rated critical, and <code>npm audit</code> reports none for 16.4.6. If you start a project of your own from another template, run <code>npm audit</code> before you deploy it.</p>
+
+  <h2 id="first">Log your first swim</h2>
+  <ol>
+    <li><strong>Make the environment file.</strong> It points <code>DATABASE_URL</code> at a folder on your machine and chooses the stand-in model.
+      <pre><code>cp .env.example .env.local</code></pre>
+      <p><span class="os">PowerShell</span> <code>Copy-Item .env.example .env.local</code></p></li>
+    <li><strong>Create the tables and the two swimmers.</strong>
+      <pre><code>npm run db:migrate
+npm run db:seed</code></pre></li>
+    <li><strong>Log a swim, then say one.</strong> The first command writes a row directly. The second sends a sentence through the model's tools. The first argument, <code>1111</code>, is Ada's four-digit code.
+      <pre><code>npm run swim -- log ada 2000
+npm run chat -- 1111 "I swam 1,500 meters today"
+npm run swim -- panel ada</code></pre></li>
+    <li><strong>Open the app.</strong> Run <code>npm run dev</code>, open <code class="nb">http://localhost:3000</code>, and enter the code <code>1111</code>.</li>
+  </ol>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the same fresh unzip · npm's two banner lines left out</p>
+<pre><code><span class="cmd">$ npm run db:migrate</span>
+Migrating pglite folder .data/swims
+  applied   0001_swimmers_and_swims.sql
+  applied   0002_request_id.sql
+Done: 2 applied, 0 already in place.
+
+<span class="cmd">$ npm run db:seed</span>
+Seeding pglite folder .data/swims
+  swimmer 1  Ada
+  swimmer 2  Ben
+
+<span class="cmd">$ npm run swim -- log ada 2000</span>
+Logged swim 1: 2000 yards on 2026-12-24. Day total 2000.
+
+<span class="cmd">$ npm run chat -- 1111 "I swam 1,500 meters today"</span>
+Ada &gt; I swam 1,500 meters today
+  tool log_swim {"date":"2026-12-24","amount":1500,"unit":"meters","raw_phrase":"1,500 meters"}
+swimbot (scripted) &gt; Logged 1,640 yards on 2026-12-24. Day total: 3,640 yards.
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        3640 yards
+  week to date     3640 yards over 1 swim day
+  month to date    3640 yards over 1 swim day
+  year to date     3640 yards over 1 swim day</code></pre>
+  </div>
+  <p>Two things to notice. The reply says <q>(scripted)</q>: a small program that recognises a few fixed phrasings answered, not a language model. And 1,500 metres became 1,640 yards in code, before anything was stored. Lesson 5 explains both.</p>
+  <div class="callout warn">
+    <p class="callout-title">One process at a time</p>
+    <p>A PGlite folder cannot be shared between two programs. Stop <code>npm run dev</code> before you run a script. If you forget, the script stops and says that the database is <q>already open in process</q>, with the number of the process to stop. Neon has no such limit.</p>
+  </div>
+
+  <h2 id="lab">Have ready for the lab</h2>
+  <p>The lab moves the same app onto a real database. You will need three things, and you have used all three before.</p>
+  <ul>
+    <li><strong>A Vercel account</strong> on the Hobby plan, and the Vercel CLI signed in: <code>vercel login</code>.</li>
+    <li><strong>A GitHub repository</strong> holding the kit, connected to a Vercel project, so that pushing a Git branch makes a preview deployment. <code>vercel link</code> connects the folder.</li>
+    <li><strong>Nothing from Neon yet.</strong> In <a href="demos/0001-provision-and-first-query.html">demonstration 1</a> the Vercel Marketplace creates the Neon account and the database for you.</li>
+  </ul>
+  <p>Do not run <code>vercel install neon</code> before the lab. It creates a database at once, and it is better to watch what it does the first time.</p>
+
+  <h2 id="claude">Optional: let Claude answer</h2>
+  <p>Everything in this module works with the stand-in, and the recorded demonstrations use it. To hear a real model, set <code class="nb">SWIMBOT_MODEL=claude-opus-5-6</code> in <code>.env.local</code> and give the SDK credentials on your own machine:</p>
+  <pre><code>ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart</code></pre>
+  <p>You pay Anthropic for each request, and Claude Opus 5.6 needs 30-day data retention switched on for your organisation. Any other Claude model id works too, for example <code class="nb">claude-haiku-5-5</code>. A deployed function cannot use your sign-in, so on Vercel it needs a key: <code>vercel env add ANTHROPIC_API_KEY</code>. No request to Claude was made in preparing this site.</p>
+
+  <h2 id="trouble">If something goes wrong</h2>
+  <div class="table-wrap">
+    <table>
+      <caption>What you see, and what it means</caption>
+      <thead><tr><th scope="col">You see</th><th scope="col">It means</th></tr></thead>
+      <tbody>
+        <tr><td><code>DATABASE_URL is not set</code></td><td>There is no <code>.env.local</code>. Copy <code>.env.example</code>.</td></tr>
+        <tr><td><code>already open in process …</code></td><td>PGlite is open elsewhere. Stop <code>npm run dev</code> first.</td></tr>
+        <tr><td><code>PGlite failed to initialize properly</code></td><td>The <code>.data</code> folder is damaged. Delete it, then migrate and seed again.</td></tr>
+        <tr><td><code>relation "swims" does not exist</code></td><td>This database has not been migrated: <code>npm run db:migrate</code>.</td></tr>
+        <tr><td><code>No swimmer has the code 1111</code></td><td>The database has no swimmers yet: <code>npm run db:seed</code>.</td></tr>
+        <tr><td>A date that is not today's where you are</td><td>Nothing is wrong: the kit keeps the swimmers' time zone, <code class="nb">America/New_York</code>, wherever it runs. Lesson 4 explains.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="meta">The install and the commands on this page were run on 24 December 2026 from a freshly unzipped copy of the download, with no environment file until the step that makes one. The Vercel commands in <q>Have ready for the lab</q> were not run for this site.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="index.html"><span>Home</span>Neon on Vercel</a>
+    <a class="next" href="lessons/0001-why-postgres-and-what-neon-gives-you.html"><span>Lesson 1</span>From one JSON file to Postgres</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstration 1: Provision, pull, ping · Neon on Vercel</title>
+<meta name="description" content="The lab. Create a Neon database from the Vercel CLI, see which variables arrive and which database your laptop now points at, migrate and seed it, turn on a database branch for previews, deploy, and time the first query after the database has gone to sleep. With recorded timings and a checklist of what you should end with.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos" aria-current="true">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Demonstration 1 of 5 · lab · about 12 minutes</p>
+  <h1>Provision, pull, ping</h1>
+  <p class="lede">One command creates a real database for the kit, and a second look tells you which database your laptop is now talking to. This is the only page of the module that needs your own accounts, so it is the one you do yourself.</p>
+
+  <div class="callout win">
+    <p class="callout-title">What this shows</p>
+    <ul>
+      <li><code>vercel install neon</code> creates a Neon <a href="../reference/glossary.html#project">project</a> inside your Vercel team and gives the linked project its <a href="../reference/glossary.html#connection-string">connection strings</a>.</li>
+      <li>The values that reach your laptop are the production database's own. The kit's database commands say which database they are about to use, and you learn to read that line first.</li>
+      <li>What <a href="../reference/glossary.html#scale-to-zero">scale to zero</a> costs: about a second on the first query after five idle minutes, and under 60 milliseconds after that.</li>
+    </ul>
+  </div>
+
+  <div class="callout warn">
+    <p class="callout-title">Not run for this site</p>
+    <p>Steps 1 to 4 and 7 to 9 act on a Vercel account, and none was used in preparing this site. Those steps are written from Vercel's and Neon's documentation and from the built-in help of version 62.2.0 of the Vercel CLI. Options have moved between versions, so where a step looks different on your screen, trust <code class="nb">--help</code> and tell your instructor. Steps 5, 6 and 10 were run against a Neon database, and their output is below.</p>
+  </div>
+
+  <h2 id="need">You need</h2>
+  <p>The kit installed and passing <code>npm run check</code> (<a href="../setup.html">setup</a>). The Vercel CLI, signed in: <code>vercel whoami</code> prints your user name. The kit in a GitHub repository of your own. And nothing from Neon: the first command below makes the account.</p>
+
+  <h2 id="steps">Steps</h2>
+  <ol>
+    <li><strong>Link the folder to a Vercel project.</strong> Run this inside the kit's folder, choose your own team, and let it create a new project.
+      <pre><code>vercel link</code></pre></li>
+    <li><strong>Tell the deployed app who answers.</strong> With no value, the kit asks Claude and needs a key. In class the keyless stand-in answers, on Vercel as on your laptop.
+      <pre><code>vercel env add SWIMBOT_MODEL production,preview,development</code></pre>
+      <p>When it asks for the value, type <code>scripted</code>.</p></li>
+    <li><strong>Read the options, then create the database.</strong>
+      <pre><code>vercel install neon --help
+vercel install neon</code></pre>
+      <p>Answer what it asks. Three choices matter: the <strong>Free</strong> plan; the region <strong>Washington, D.C.</strong> (<code>iad1</code>), because <q><a href="https://neon.com/docs/guides/vercel-overview">Vercel runs functions in Washington, D.C. (<code>iad1</code>, AWS <code class="nb">us-east-1</code>) by default</a></q>; and a name you will recognise, such as <code>swims</code>. Vercel's <a href="https://vercel.com/docs/marketplace-storage">storage page</a> says what the command then does: it <q>installs the integration if it isn't already on your team, provisions the resource, connects it to the currently linked project, and runs <code>vercel env pull</code> to sync credentials into <code>.env.local</code>.</q></p></li>
+    <li><strong>See what arrived, without printing a secret.</strong>
+      <pre><code>vercel env ls
+npm run db:ping</code></pre>
+      <p>The first lists names: look for <code>DATABASE_URL</code> and <code>DATABASE_URL_UNPOOLED</code>. The second is the kit's own, and its first line is the one to read. Before this step it said <code>pglite folder .data/swims</code>. Now it should name an endpoint that begins <code class="nb">ep-</code>, with <code>(pooled connection)</code> after it.</p>
+      <p>That endpoint is your production database. The CLI connected all three environments with the same values, so the Development values in <code>.env.local</code> point at the rows production will read. <a href="../lessons/0002-connect-from-install-to-first-query.html#install">Lesson 2</a> explains why. Two escape routes, for later: <code>cp .env.example .env.local</code> puts your laptop back on its private Postgres, and <code>vercel env run -- npm run db:ping</code> runs one command with the project's values without keeping them in a file.</p></li>
+    <li><strong>Create the tables and the swimmers.</strong>
+      <pre><code>npm run db:migrate
+npm run db:seed</code></pre>
+      <p>Read the first line of each. The migration says <code>(direct connection)</code> and the seed says <code>(pooled connection)</code>: two variables, two jobs.</p></li>
+    <li><strong>Log a swim, and read it back.</strong>
+      <pre><code>npm run swim -- log ada 2000
+npm run swim -- panel ada</code></pre></li>
+    <li><strong>Give previews a database of their own.</strong> In the Vercel dashboard open <strong>Storage</strong>, then your database, then <strong>Projects</strong>. Open the menu beside your project, choose <strong>Update Project Connection</strong>, and under <strong>Create database branch for deployment</strong> select <strong>Preview</strong>. If it is already selected, leave it. Do this before you deploy: Neon's guide says the change applies only <q><a href="https://neon.com/docs/guides/vercel-managed-integration">to deployments created after you change the connection</a></q>. <a href="../lessons/0006-branches-limits-and-recovery.html#preview">Lesson 6</a> says what goes wrong without it.</li>
+    <li><strong>Deploy.</strong> Push to <code>main</code>, or run:
+      <pre><code>vercel deploy --prod</code></pre>
+      <p>The build runs <code>npm run db:migrate</code> before <code>next build</code>, because <code>vercel.json</code> says so. Find the line <code>Done: 0 applied, 2 already in place.</code> in the build log: you migrated this database yourself in step 5.</p></li>
+    <li><strong>Ask the deployment which database it uses.</strong> Open <code class="nb">/api/health</code> on your production address. It should say <code>"environment":"production"</code>, the same endpoint that step 4 printed, and both migrations.</li>
+    <li><strong>Time a cold start.</strong> Leave the database alone for at least six minutes: no commands, and no visits to the site. Then run the ping twice.
+      <pre><code>npm run db:ping
+npm run db:ping</code></pre></li>
+  </ol>
+
+  <h2 id="run">The run</h2>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 10 · seven minutes after the last query, then at once · over the public internet, not from Vercel · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run db:ping</span>
+Target: ep-example-123456 (pooled connection)
+  database neondb, PostgreSQL 18.7 (70668ff2)
+  node-postgres over TCP     first query  1225 ms, then 46, 51, 46, 47 ms
+  Neon driver over HTTP      first query   363 ms, then 252, 59, 54, 53 ms
+
+<span class="cmd">$ npm run db:ping</span>
+Target: ep-example-123456 (pooled connection)
+  database neondb, PostgreSQL 18.7 (70668ff2)
+  node-postgres over TCP     first query   476 ms, then 49, 45, 46, 44 ms
+  Neon driver over HTTP      first query   317 ms, then 167, 52, 60, 55 ms</code></pre>
+  </div>
+  <p>Read the two lines for node-postgres. Asleep, the first query took 1,225 milliseconds: the <a href="../reference/glossary.html#compute">compute</a> had to start. Awake, it took 476: a new connection, with its TLS handshake, and no start. After that, about 46 each time on the open connection. A second run, a quarter of an hour later, gave 1,128 and 502. The other driver sends each query as one HTTP request, and its first query was the quicker both times. <a href="../lessons/0002-connect-from-install-to-first-query.html#driver">Lesson 2</a> says why the kit still uses node-postgres.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 9, but with the app running on a development machine against Neon, so the environment reads local · endpoint name replaced</p>
+<pre><code><span class="cmd">$ curl -s localhost:3000/api/health</span>
+{"ok":true,"environment":"local","endpoint":"ep-example-123456","pooled":true,"database":"neondb","postgres":"18.7 (70668ff2)","migrations":["0001_swimmers_and_swims.sql","0002_request_id.sql"],"queryMs":459}
+<span class="cmd">$ curl -s localhost:3000/api/health     # again: the pool is warm</span>
+{"ok":true,"environment":"local","endpoint":"ep-example-123456","pooled":true,"database":"neondb","postgres":"18.7 (70668ff2)","migrations":["0001_swimmers_and_swims.sql","0002_request_id.sql"],"queryMs":48}</code></pre>
+  </div>
+  <p>The first request waited 459 milliseconds for its query and the second 48, because the second found a connection already open in the <a href="../reference/glossary.html#connection-pool">pool</a>.</p>
+
+  <h2 id="solution">What you should end with</h2>
+  <ul>
+    <li>A database listed under <strong>Storage</strong> in your Vercel team, on the Free plan.</li>
+    <li><code>npm run db:ping</code> naming an endpoint, and <code class="nb">/api/health</code> on your production address naming the same one with two migrations.</li>
+    <li><code>npm run swim -- panel ada</code> showing 2,000 yards for today.</li>
+    <li><strong>Preview</strong> selected under <strong>Create database branch for deployment</strong>.</li>
+    <li>Two ping timings of your own: one asleep, one awake. Bring them to class.</li>
+  </ul>
+
+  <div class="table-wrap">
+    <table>
+      <caption>If a step goes wrong</caption>
+      <thead><tr><th scope="col">You see</th><th scope="col">Likely cause</th><th scope="col">Do this</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The ping still says <code>pglite folder</code></th><td>The values were not written to <code>.env.local</code>.</td><td><code>vercel env pull .env.local</code>, then ping again.</td></tr>
+        <tr><th scope="row"><code>a connection string that is not a URL</code></th><td>The file holds <code>[SENSITIVE]</code>: Development was not connected.</td><td>Connect Development as well (step 7's menu), then pull again.</td></tr>
+        <tr><th scope="row"><strong>Preview</strong> cannot be selected in step 7</th><td>The connection was made without it.</td><td>The guide's cure: <strong>Remove Project Connection</strong>, then connect the project again with <strong>Preview</strong> selected.</td></tr>
+        <tr><th scope="row"><code>relation "swims" does not exist</code></th><td>This database has not been migrated.</td><td><code>npm run db:migrate</code></td></tr>
+        <tr><th scope="row">The chat page answers with an error about credentials</th><td><code>SWIMBOT_MODEL</code> is missing, so the app asked Claude.</td><td>Repeat step 2, then deploy again.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Stuck on a step?</p>
+    <p>Paste the message you got, never the contents of <code>.env.local</code>, into the <a href="../tutor.html#connecting">connecting tutor</a>. It asks what the first line of <code>npm run db:ping</code> says before it suggests anything.</p>
+  </div>
+
+  <p class="meta">Steps 5, 6 and 10 were recorded on 24 December 2026 against Postgres 18.7 on Neon, over the public internet. The Vercel steps were not run for this site. Sources were read on 24 December 2026.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="../index.html#demos"><span>All demonstrations</span>Five demonstrations</a>
+    <a class="next" href="0002-migrate-seed-refuse.html"><span>Demonstration 2</span>Migrate, seed, and a row refused</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

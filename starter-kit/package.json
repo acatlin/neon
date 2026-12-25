@@ -1,0 +1,42 @@
+{
+  "name": "swimstore-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Teaching kit: a swim store on Neon Postgres, behind a seam, for a Next.js chatbot on Vercel.",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:ping": "tsx scripts/ping.ts",
+    "sql": "tsx scripts/sql.ts",
+    "swim": "tsx scripts/swim.ts",
+    "chat": "tsx scripts/chat.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.132.1",
+    "@neondatabase/serverless": "^1.2.2",
+    "@vercel/functions": "^4.0.8",
+    "next": "16.4.6",
+    "pg": "^8.23.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^24",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5"
+  }
+}

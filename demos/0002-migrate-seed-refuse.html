@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstration 2: Migrate, seed, and a row refused · Neon on Vercel</title>
+<meta name="description" content="An in-class demonstration. An empty Postgres database gets its tables from two migration files, a second run does nothing, and then five rows that should not exist try to get in: zero yards, an unknown swimmer, 30 February, a repeated request and a five-digit code. With the commands to repeat and the recorded output from Neon.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos" aria-current="true">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Demonstration 2 of 5 · in class · about 6 minutes</p>
+  <h1>Migrate, seed, and a row refused</h1>
+  <p class="lede">An empty database gets its tables from two files, and a second run of the same command changes nothing. Then five rows that should not exist try to get in, and one that should not gets through.</p>
+
+  <div class="callout win">
+    <p class="callout-title">What this shows</p>
+    <ul>
+      <li>A <a href="../reference/glossary.html#migration">migration</a> runs once. The runner writes each file's name into a table of its own, in the same <a href="../reference/glossary.html#transaction">transaction</a> as the file's SQL.</li>
+      <li>Migrations use the <a href="../reference/glossary.html#direct-connection">direct connection</a> and everything else the <a href="../reference/glossary.html#pooled-connection">pooled</a> one. The first line of output says which.</li>
+      <li>The table refuses a bad row by itself, with a code you can look up. No application code is involved.</li>
+      <li>The table cannot refuse everything. One wrong value is quietly rounded, which is why the code checks first.</li>
+    </ul>
+  </div>
+
+  <h2 id="before">Before class</h2>
+  <p>Start from a database with no tables. The recording used a new, empty Neon database. To repeat it at home, use the kit's private Postgres: stop <code>npm run dev</code>, delete the <code>.data</code> folder, and run the steps. The error codes are the same. The first line of each command names a folder instead of an endpoint, and ids print as plain numbers, which <a href="../lessons/0004-the-four-verbs-in-sql.html#types">lesson 4</a> explains.</p>
+
+  <h2 id="steps">Steps</h2>
+  <ol>
+    <li><strong>Migrate, twice.</strong> Ask the class what the second run will do before you press Enter.
+      <pre><code>npm run db:migrate
+npm run db:migrate</code></pre></li>
+    <li><strong>Seed the two swimmers.</strong> Note that the seed says <code>pooled</code> where the migration said <code>direct</code>.
+      <pre><code>npm run db:seed</code></pre></li>
+    <li><strong>Read what the runner wrote down.</strong>
+      <pre><code>npm run sql -- "SELECT name, applied_at FROM schema_migrations ORDER BY name"
+npm run sql -- "SELECT id, name, code FROM swimmers ORDER BY id"</code></pre></li>
+    <li><strong>Try five rows that should not exist.</strong> Before each, ask which rule will refuse it. In order: no yards, a swimmer who is not there, 30 February, the same request twice, and a code with five digits.
+      <pre><code>npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 0, 'nothing', 'demo-1')"
+npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (9, '2026-12-24', 500, 'ghost', 'demo-2')"
+npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-02-30', 500, 'no such day', 'demo-3')"
+npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 500, 'first', 'demo-4') RETURNING id, yards"
+npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 500, 'again', 'demo-4') RETURNING id, yards"
+npm run sql -- "INSERT INTO swimmers (name, code) VALUES ('Cy', '12345')"</code></pre></li>
+    <li><strong>Try one the table lets through.</strong> Half a yard.
+      <pre><code>npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 1500.5, 'half a yard', 'demo-5') RETURNING id, yards"</code></pre></li>
+    <li><strong>Clear up.</strong> The demonstration rows all have a request id that begins <code class="nb">demo-</code>.
+      <pre><code>npm run sql -- "DELETE FROM swims WHERE request_id LIKE 'demo-%' RETURNING id"</code></pre></li>
+  </ol>
+
+  <h2 id="run">The run</h2>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 1 and 2 · Postgres 18.7 on Neon, starting empty · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run db:migrate</span>
+Migrating ep-example-123456 (direct connection)
+  applied   0001_swimmers_and_swims.sql
+  applied   0002_request_id.sql
+Done: 2 applied, 0 already in place.
+
+<span class="cmd">$ npm run db:migrate</span>
+Migrating ep-example-123456 (direct connection)
+  in place  0001_swimmers_and_swims.sql
+  in place  0002_request_id.sql
+Done: 0 applied, 2 already in place.
+
+<span class="cmd">$ npm run db:seed</span>
+Seeding ep-example-123456 (pooled connection)
+  swimmer 1  Ada
+  swimmer 2  Ben</code></pre>
+  </div>
+  <p>The second run found both names in <code>schema_migrations</code> and applied nothing. That is what makes it safe to run before every build.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 3</p>
+<pre><code><span class="cmd">$ npm run sql -- "SELECT name, applied_at FROM schema_migrations ORDER BY name"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬───────────────────────────────┬──────────────────────────┐
+│ (index) │ name                          │ applied_at               │
+├─────────┼───────────────────────────────┼──────────────────────────┤
+│ 0       │ '0001_swimmers_and_swims.sql' │ 2026-12-25T01:36:29.748Z │
+│ 1       │ '0002_request_id.sql'         │ 2026-12-25T01:36:30.059Z │
+└─────────┴───────────────────────────────┴──────────────────────────┘</span>
+(2 rows)
+
+<span class="cmd">$ npm run sql -- "SELECT id, name, code FROM swimmers ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬────┬───────┬────────┐
+│ (index) │ id │ name  │ code   │
+├─────────┼────┼───────┼────────┤
+│ 0       │ 1  │ 'Ada' │ '1111' │
+│ 1       │ 2  │ 'Ben' │ '2222' │
+└─────────┴────┴───────┴────────┘</span>
+(2 rows)</code></pre>
+  </div>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 4 · five refusals, and the one row the fourth needed first</p>
+<pre><code><span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 0, 'nothing', 'demo-1')"</span>
+-- ep-example-123456 (pooled connection)
+ERROR 23514: new row for relation "swims" violates check constraint "swims_yards_check"
+
+<span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (9, '2026-12-24', 500, 'ghost', 'demo-2')"</span>
+-- ep-example-123456 (pooled connection)
+ERROR 23503: insert or update on table "swims" violates foreign key constraint "swims_swimmer_id_fkey"
+
+<span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-02-30', 500, 'no such day', 'demo-3')"</span>
+-- ep-example-123456 (pooled connection)
+ERROR 22008: date/time field value out of range: "2026-02-30"
+
+<span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 500, 'first', 'demo-4') RETURNING id, yards"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬─────┬───────┐
+│ (index) │ id  │ yards │
+├─────────┼─────┼───────┤
+│ 0       │ '3' │ 500   │
+└─────────┴─────┴───────┘</span>
+(1 row)
+
+<span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 500, 'again', 'demo-4') RETURNING id, yards"</span>
+-- ep-example-123456 (pooled connection)
+ERROR 23505: duplicate key value violates unique constraint "swims_request_id_key"
+
+<span class="cmd">$ npm run sql -- "INSERT INTO swimmers (name, code) VALUES ('Cy', '12345')"</span>
+-- ep-example-123456 (pooled connection)
+ERROR 23514: new row for relation "swimmers" violates check constraint "swimmers_code_check"</code></pre>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <caption>The five refusals</caption>
+      <thead><tr><th scope="col">The row</th><th scope="col">Code</th><th scope="col">Refused by</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">0 yards</th><td><code>23514</code></td><td>The <a href="../reference/glossary.html#check-constraint">check</a> on <code>yards</code>: between 1 and 30,000.</td></tr>
+        <tr><th scope="row">Swimmer 9</th><td><code>23503</code></td><td>The <a href="../reference/glossary.html#foreign-key">foreign key</a>: there is no swimmer 9.</td></tr>
+        <tr><th scope="row">30 February</th><td><code>22008</code></td><td>The <code>date</code> type itself. No constraint was needed.</td></tr>
+        <tr><th scope="row">Request <code class="nb">demo-4</code> again</th><td><code>23505</code></td><td>The <a href="../reference/glossary.html#unique-constraint">unique constraint</a> on <code>request_id</code>.</td></tr>
+        <tr><th scope="row">Code <code>12345</code></th><td><code>23514</code></td><td>The check on <code>code</code>: exactly four digits.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 5 and 6</p>
+<pre><code><span class="cmd">$ npm run sql -- "INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id) VALUES (1, '2026-12-24', 1500.5, 'half a yard', 'demo-5') RETURNING id, yards"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬─────┬───────┐
+│ (index) │ id  │ yards │
+├─────────┼─────┼───────┤
+│ 0       │ '5' │ 1501  │
+└─────────┴─────┴───────┘</span>
+(1 row)
+
+<span class="cmd">$ npm run sql -- "DELETE FROM swims WHERE request_id LIKE 'demo-%' RETURNING id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬─────┐
+│ (index) │ id  │
+├─────────┼─────┤
+│ 0       │ '3' │
+│ 1       │ '5' │
+└─────────┴─────┘</span>
+(2 rows)</code></pre>
+  </div>
+  <p>Two things to point at. <strong>1500.5 became 1501.</strong> The column is an integer, and Postgres rounded on the way in without a word. A table can refuse a value. It cannot tell you that a value was a mistake, so the kit's code refuses anything that is not a whole number before the database sees it. <strong>The two stored rows have the ids 3 and 5.</strong> The refused rows used up 1, 2 and 4: an id is handed out before the row is checked, and it is not given back. <a href="../lessons/0003-schema-and-migrations.html#refused">Lesson 3</a> goes through both.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">What an agent might do here</p>
+    <p>Asked to "stop the app accepting zero yards", a coding agent will often add an <code>if</code> to the route handler and stop. The tests pass. The next script, import or retry that writes to the table goes round the <code>if</code>. Ask for the rule in a migration as well, and ask for a test that sends the bad row straight to the database and expects code <code>23514</code>.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Practise on a table of your own</p>
+    <p>The <a href="../tutor.html#schema">schema tutor</a> takes a table from your work, or an invented one, and asks which rules belong in the table and which cannot.</p>
+  </div>
+
+  <p class="meta">Recorded on 24 December 2026 against Postgres 18.7 on Neon. The endpoint name is replaced. The swimmers Ada and Ben are invented.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0001-provision-and-first-query.html"><span>Demonstration 1</span>Provision, pull, ping</a>
+    <a class="next" href="0003-four-verbs-from-the-terminal.html"><span>Demonstration 3</span>The four verbs from the terminal</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

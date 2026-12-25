@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstration 5: Break it, and get it back · Neon on Vercel</title>
+<meta name="description" content="An in-class demonstration of losing data and recovering it. An export, then a DELETE with no WHERE, then two ways home: the file you made, which can be imported twice without harm, and Neon&#x27;s history, by a branch from the past or a restore. Ends by checking that a preview deployment has a database branch of its own. With commands to repeat, a recorded drill, and the steps that need your own account marked.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos" aria-current="true">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Demonstration 5 of 5 · in class · about 8 minutes</p>
+  <h1>Break it, and get it back</h1>
+  <p class="lede">First an export. Then the statement everybody runs once, a <code>DELETE</code> with no <code>WHERE</code>. Then two ways home: the file you made, which works on any day, and Neon's history, which works for six hours.</p>
+
+  <div class="callout win">
+    <p class="callout-title">What this shows</p>
+    <ul>
+      <li>An export of your own works at any time and on any database, and importing it twice does no harm.</li>
+      <li>Restored rows get new ids. What says that two rows are the same swim is the request id.</li>
+      <li>From Neon's <a href="../reference/glossary.html#history-window">history</a> there is a blunt way back and a gentle one: restore the branch, or make a new branch from the past and copy across.</li>
+      <li>How to see for yourself that a preview deployment has a database <a href="../reference/glossary.html#preview-branch">branch</a> of its own.</li>
+    </ul>
+  </div>
+
+  <h2 id="before">Before class</h2>
+  <p><strong>Part one</strong> needs only the kit and a database with a few swims in it. It is safe to repeat at home on the kit's private Postgres, and that is where this recording was made.</p>
+  <p><strong>Parts two and three</strong> need the database from <a href="0001-provision-and-first-query.html">demonstration 1</a>, the Neon CLI, and two values in your shell: an API key made in the Neon Console under Account settings, and the project's id from its Project settings page.</p>
+  <pre><code>npm i -g neon@latest
+export NEON_API_KEY=...
+export NEON_PROJECT_ID=...
+neon branches list</code></pre>
+  <p>The last command lists your branches, with one marked as the default. These pages call it <code>main</code>: use the name you see. In PowerShell, write <code>$env:NEON_API_KEY = "..."</code> in place of <code>export</code>.</p>
+
+  <div class="callout warn">
+    <p class="callout-title">Not run for this site</p>
+    <p>Parts two and three act on a Neon project and a Vercel account, and none was used in preparing this site. The temporary database used for the recordings refused every branch operation. The commands are written from Neon's documentation and from the built-in help of version 9.23.0 of its CLI. Rehearse them once before class.</p>
+  </div>
+
+  <h2 id="steps">Steps</h2>
+  <h3 id="part-one">Part one: your own export</h3>
+  <ol>
+    <li><strong>Export, and look at the file.</strong>
+      <pre><code>npm run swim -- export swims-backup.csv</code></pre>
+      <p>Open <code class="nb">swims-backup.csv</code>. Each line ends with the swim's request id.</p></li>
+    <li><strong>Look at the rows, then delete them all.</strong> Ask what the panel will say.
+      <pre><code>npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, request_id FROM swims ORDER BY id"
+npm run sql -- "DELETE FROM swims"
+npm run swim -- panel ada</code></pre></li>
+    <li><strong>Import the file. Then import it again.</strong> Ask what the second run will add.
+      <pre><code>npm run swim -- import swims-backup.csv
+npm run swim -- import swims-backup.csv</code></pre></li>
+    <li><strong>Read the panel and the rows.</strong>
+      <pre><code>npm run swim -- panel ada
+npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, request_id FROM swims ORDER BY id"</code></pre></li>
+  </ol>
+
+  <h3 id="part-two">Part two: Neon's history</h3>
+  <ol start="5">
+    <li><strong>Write down the time before you break anything.</strong> In UTC, in the form Neon expects.
+      <pre><code>date -u +%Y-%m-%dT%H:%M:%SZ</code></pre></li>
+    <li><strong>Break it again, on Neon this time.</strong> Check the first line of output: it must name your endpoint.
+      <pre><code>npm run sql -- "DELETE FROM swims"</code></pre></li>
+    <li><strong>The gentle way: a branch from the past.</strong> Production is left alone. Put the time from step 5 in place of the one shown.
+      <pre><code>neon branches create --name recover \
+  --parent 2026-12-25T01:23:09Z --no-secrets
+RECOVER_URL="$(neon connection-string recover)"
+DATABASE_URL="$RECOVER_URL" npm run swim -- export recovered.csv
+npm run swim -- import recovered.csv
+neon branches delete recover</code></pre>
+      <p>The export reads the old rows from the recovery branch. The import writes them to production, where the import skips any swim that is already there. <code class="nb">--no-secrets</code> and the variable keep the connection string, which holds a password, off the projector.</p></li>
+    <li><strong>The blunt way: restore the branch.</strong> Do this in place of step 7, not after it.
+      <pre><code>neon branches restore main ^self@2026-12-25T01:23:09Z \
+  --preserve-under-name main_before_restore
+neon branches list</code></pre>
+      <p>The list now has a second branch, <code>main_before_restore</code>. It holds the database as it was just before the restore, with everything written after the time you chose, and it counts as one of your ten. Delete it when you have checked that you need nothing from it. If your shell objects to the <code>^</code>, put that argument in quotes.</p></li>
+  </ol>
+
+  <h3 id="part-three">Part three: is the preview on its own branch?</h3>
+  <ol start="9">
+    <li><strong>Push a Git branch.</strong> This follows the test in <a href="https://neon.com/docs/guides/vercel-managed-integration">Neon's guide</a>.
+      <pre><code>git checkout -b test-feature
+git commit --allow-empty -m "Test change"
+git push -u origin test-feature</code></pre></li>
+    <li><strong>Compare two answers.</strong> Open <code class="nb">/api/health</code> on the preview address and on the production address. The preview should say <code>"environment":"preview"</code> and name a different endpoint. A preview address asks you to sign in to Vercel first, so use the browser where you are signed in.
+      <pre><code>neon branches list</code></pre>
+      <p>The list should now include <code class="nb">preview/test-feature</code>.</p></li>
+    <li><strong>Clear up.</strong> Nobody else will.
+      <pre><code>neon branches delete preview/test-feature
+git push origin --delete test-feature
+git checkout main
+git branch -D test-feature</code></pre></li>
+  </ol>
+
+  <h2 id="run">The run</h2>
+  <div class="transcript broad">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 1 and 2 · the kit's own Postgres in a local folder</p>
+<pre><code><span class="cmd">$ npm run swim -- export swims-backup.csv</span>
+Wrote 3 swims to swims-backup.csv.
+<span class="cmd">$ cat swims-backup.csv</span>
+swimmer,swim_date,yards,raw_phrase,logged_at,request_id
+Ada,2026-12-14,1800,1800 yards,2026-12-25T02:44:29Z,cli-c64b6db2-a0e0-4862-8a2b-6d94e6e4ae77
+Ben,2026-12-22,3000,3000 yards,2026-12-25T02:44:35Z,cli-0e36c6a0-9c17-4703-8085-995f61fac7ab
+Ada,2026-12-24,2400,"2,400 yards",2026-12-25T02:44:41Z,1:msg-0002:0
+
+<span class="cmd">$ npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, request_id FROM swims ORDER BY id"</span>
+-- pglite folder .data/drill
+<span class="tbl">┌─────────┬────┬────────────┬──────────────┬───────┬────────────────────────────────────────────┐
+│ (index) │ id │ swimmer_id │ swim_date    │ yards │ request_id                                 │
+├─────────┼────┼────────────┼──────────────┼───────┼────────────────────────────────────────────┤
+│ 0       │ 1  │ 1          │ '2026-12-14' │ 1800  │ 'cli-c64b6db2-a0e0-4862-8a2b-6d94e6e4ae77' │
+│ 1       │ 2  │ 2          │ '2026-12-22' │ 3000  │ 'cli-0e36c6a0-9c17-4703-8085-995f61fac7ab' │
+│ 2       │ 3  │ 1          │ '2026-12-24' │ 2400  │ '1:msg-0002:0'                             │
+└─────────┴────┴────────────┴──────────────┴───────┴────────────────────────────────────────────┘</span>
+(3 rows)
+
+<span class="cmd">$ npm run sql -- "DELETE FROM swims"</span>
+-- pglite folder .data/drill
+(no rows returned)
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total           0 yards
+  week to date        0 yards over 0 swim days
+  month to date       0 yards over 0 swim days
+  year to date        0 yards over 0 swim days</code></pre>
+  </div>
+  <p>Three swims went into the file: two logged from the terminal, and one logged by the chatbot, whose request id is <code class="nb">1:msg-0002:0</code>. Then three rows were gone, and the panel had nothing to add up.</p>
+  <div class="transcript broad">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 3 and 4</p>
+<pre><code><span class="cmd">$ npm run swim -- import swims-backup.csv</span>
+Read 3 swims from swims-backup.csv. Added 3; 0 already there.
+<span class="cmd">$ npm run swim -- import swims-backup.csv</span>
+Read 3 swims from swims-backup.csv. Added 0; 3 already there.
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        2400 yards
+  week to date     2400 yards over 1 swim day
+  month to date    4200 yards over 2 swim days
+  year to date     4200 yards over 2 swim days
+
+<span class="cmd">$ npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, request_id FROM swims ORDER BY id"</span>
+-- pglite folder .data/drill
+<span class="tbl">┌─────────┬────┬────────────┬──────────────┬───────┬────────────────────────────────────────────┐
+│ (index) │ id │ swimmer_id │ swim_date    │ yards │ request_id                                 │
+├─────────┼────┼────────────┼──────────────┼───────┼────────────────────────────────────────────┤
+│ 0       │ 4  │ 1          │ '2026-12-14' │ 1800  │ 'cli-c64b6db2-a0e0-4862-8a2b-6d94e6e4ae77' │
+│ 1       │ 5  │ 2          │ '2026-12-22' │ 3000  │ 'cli-0e36c6a0-9c17-4703-8085-995f61fac7ab' │
+│ 2       │ 6  │ 1          │ '2026-12-24' │ 2400  │ '1:msg-0002:0'                             │
+└─────────┴────┴────────────┴──────────────┴───────┴────────────────────────────────────────────┘</span>
+(3 rows)</code></pre>
+  </div>
+  <p>The second import added nothing. Every row was already there, and the unique <code>request_id</code> said so. The panel is back to what it was. The ids are not: the three swims were 1, 2 and 3 and are now 4, 5 and 6. Anything that had stored those ids elsewhere would now point at nothing. That is why no tool in the kit takes a swim's id as an argument: a swim is named by its swimmer and its day.</p>
+  <p>The same drill was run against Neon that evening, with an earlier form of the export command, and put back the same three rows.</p>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Three ways back, compared</caption>
+      <thead><tr><th scope="col">Way back</th><th scope="col">Works for</th><th scope="col">What it costs</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Your own export</th><td>As long as you keep the file.</td><td>Everything written since the export is not in it.</td></tr>
+        <tr><th scope="row">A branch from the past</th><td>6 hours on the Free plan.</td><td>One branch out of ten until you delete it, and the copying is yours to do.</td></tr>
+        <tr><th scope="row">Restoring the branch</th><td>6 hours on the Free plan.</td><td>Rows written since that time leave the branch. They wait in a backup branch, which also counts.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout ds">
+    <p class="callout-title">What an agent might do here</p>
+    <p>A coding agent with your connection string can run <code>DELETE FROM swims</code> as easily as you can, and it will not feel the pause you feel. Give it the private Postgres or a branch to work on, never the production string. Before any statement that changes rows on a real database, ask it to show you the <code>SELECT count(*)</code> with the same <code>WHERE</code> first.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Rehearse a bad afternoon</p>
+    <p>The <a href="../tutor.html#branches">branches tutor</a> gives you a timeline of a mistake and asks what each way back would cost, and when the window closes.</p>
+  </div>
+
+  <p class="meta">Part one was recorded on 24 December 2026 on the kit's own Postgres. Parts two and three were not run for this site. Sources were read on 24 December 2026. The swimmers Ada and Ben are invented.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0004-chat-with-tools.html"><span>Demonstration 4</span>A sentence becomes a row</a>
+    <a class="next" href="../assignments.html"><span>Assignment</span>Pool length</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

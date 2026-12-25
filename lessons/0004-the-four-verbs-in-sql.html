@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 4: Four verbs and a panel, in SQL · Neon on Vercel</title>
+<meta name="description" content="The swim store&#x27;s four verbs written as SQL: a log that is safe to repeat (parameters and ON CONFLICT), a correction that cannot half-happen (one transaction on one connection), a delete that says what it removed, and a totals panel in one statement with FILTER, count distinct and generate_series. Then whose &quot;today&quot; a query means, and making every driver return the same types. With recorded runs on Postgres 18 and an exercise on four bug reports.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li class="past"></li><li class="past"></li><li class="past"></li><li aria-current="step"></li><li></li><li></li>
+  </ol>
+  <p class="eyebrow">Lesson 4 of 6 · about 16 minutes</p>
+  <h1>Four verbs and a panel, in SQL</h1>
+  <p class="lede">swimbot does four things to its data: log, correct, delete and query. Each is a statement or two of SQL. Getting them right means asking three questions of every one: what if it runs twice, what if it stops halfway, and whose today is it?</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Write a log that is safe to repeat and a correction that cannot half-happen, and <strong>say whose <q>today</q> a total means</strong> before the number reaches a customer.</p>
+  </div>
+
+  <h2 id="log">Log: values apart from the text, and safe to repeat</h2>
+  <p>Everything the app does to the database is in one file, <code class="nb">lib/store.ts</code>, written against the seam from lesson 1. Logging a <a href="../reference/glossary.html#swim">swim</a> is this statement:</p>
+  <pre><code>INSERT INTO swims (swimmer_id, swim_date, yards, raw_phrase, request_id)
+VALUES ($1, $2::date, $3, $4, $5)
+ON CONFLICT (request_id) DO NOTHING
+RETURNING ${SWIM_COLUMNS}</code></pre>
+  <p>Two ideas are in it.</p>
+  <p><strong>The values travel apart from the text.</strong> <code>$1</code> to <code>$5</code> are placeholders, and this is a <a href="../reference/glossary.html#parameterised-query">parameterised query</a>. The driver sends the statement and the five values separately: <q><a href="https://node-postgres.com/features/queries">node-postgres supports parameterized queries, passing your query text unaltered as well as your parameters to the PostgreSQL server where the parameters are safely substituted into the query with battle-tested parameter substitution code within the server itself.</a></q> For a chatbot this is not a nicety. The <a href="../reference/glossary.html#raw-phrase">raw phrase</a> is whatever a person typed, passed on by a model. Sent as a value, it is stored as text. Pasted into the statement, it would be run as SQL, and the same page warns that doing so <q>can (and often does) lead to sql injection vulnerabilities.</q></p>
+  <p><strong>The same request, sent twice, is one swim.</strong> Lesson 3 made <code>request_id</code> unique. Here that rule becomes behaviour: <q><a href="https://www.postgresql.org/docs/current/sql-insert.html"><code>ON CONFLICT DO NOTHING</code> simply avoids inserting a row as its alternative action.</a></q> When the insert returns no row, the swim was already there. The store reads it back and reports a duplicate, and the bot answers <q>Already logged</q> where it would otherwise have logged again.<span class="snref"></span><span class="sidenote">The manual for PostgreSQL 19 offers a shorter way: <q><code>ON CONFLICT DO SELECT</code> similarly allows an atomic INSERT or SELECT outcome.</q> The page for version 18 has no such clause, and Neon's default is 18, so the kit uses <code>DO NOTHING</code> and a second query.</span></p>
+
+  <h2 id="correct">Correct and delete: all of it, or none of it</h2>
+  <p>Correcting a day replaces every swim on that date with one corrected total. That is a delete and then an insert, and between them is a moment when the day is empty. A <a href="../reference/glossary.html#transaction">transaction</a> removes the moment: <q><a href="https://www.postgresql.org/docs/current/tutorial-transactions.html">The intermediate states between the steps are not visible to other concurrent transactions, and if an error occurs that prevents the transaction from completing, then none of the steps affect the database at all.</a></q> One of the kit's tests makes the insert fail on purpose and checks that the old swims are still there.</p>
+  <p>On a pool there is a catch, and node-postgres states it twice: <q><a href="https://node-postgres.com/features/transactions">You must use the same client instance for all statements within a transaction.</a></q> <q>Do not use transactions with the <code>pool.query</code> method.</q> A pool gives each query whichever connection is free, so a <code>BEGIN</code> sent down one and a <code>DELETE</code> down another are not a transaction at all. The seam's <code>transaction</code> method does the careful part once, in <code class="nb">lib/db-postgres.ts</code>:</p>
+  <pre><code>const client = await pool.connect();
+try {
+  await client.query('BEGIN');
+  const tx: Db = over(client, (inner) =&gt; inner(tx));
+  const result = await work(tx);
+  await client.query('COMMIT');
+  return result;
+} catch (error) {
+  await client.query('ROLLBACK').catch(() =&gt; undefined);
+  throw error;
+} finally {
+  client.release();
+}</code></pre>
+  <p>The <code>finally</code> matters as much as the <code>ROLLBACK</code>: <q><a href="https://node-postgres.com/features/pooling">If you don't release the client your application will leak them and eventually your pool will be empty forever and all future requests to check out a client from the pool will wait forever.</a></q> With a pool of five, that is five failed corrections away.</p>
+  <p>Deleting <q>my last swim</q> hides a question: last by date, or last to be typed? swimbot's answer is the swim logged most recently, whatever its date. A swimmer who has just filled in last Monday and says <q>delete that</q> means what they just typed.</p>
+  <pre><code>DELETE FROM swims
+ WHERE id = (SELECT id FROM swims
+              WHERE swimmer_id = $1
+              ORDER BY logged_at DESC, id DESC
+              LIMIT 1)
+RETURNING ${SWIM_COLUMNS}</code></pre>
+  <p><code>RETURNING</code> hands back the row that went, so the reply can say exactly what was deleted. In the recording, Ada's latest action was a correction to Monday 21 December. That is what went, although Ada also had a swim on the 24th:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · two commands from a longer run</p>
+<pre><code><span class="cmd">$ npm run swim -- correct ada 2026-12-21 1650</span>
+2026-12-21 now stands at 1650 yards, replacing 2 earlier swims.
+
+<span class="cmd">$ npm run swim -- delete ada last</span>
+Deleted swim 12: 1650 yards on 2026-12-21.</code></pre>
+  </div>
+
+  <h2 id="panel">Query: the panel in one statement</h2>
+  <p>The <a href="../reference/glossary.html#panel">panel</a> shows a swimmer four totals: today, week to date, month to date and year to date. Four queries would do. One is better: one round trip, and all four numbers from the same moment. This is the first half of it, and the month and year columns follow the same pattern:</p>
+  <pre><code>WITH bounds AS (
+  SELECT $2::date                            AS today,
+         date_trunc('week',  $2::date)::date AS week_start,
+         date_trunc('month', $2::date)::date AS month_start,
+         date_trunc('year',  $2::date)::date AS year_start
+)
+SELECT
+  coalesce(sum(s.yards) FILTER (WHERE s.swim_date = b.today), 0)::int       AS "dayTotal",
+  coalesce(sum(s.yards) FILTER (WHERE s.swim_date &gt;= b.week_start), 0)::int AS "weekYards",
+  count(DISTINCT s.swim_date) FILTER (WHERE s.swim_date &gt;= b.week_start)::int AS "weekSwims"
+FROM bounds b
+LEFT JOIN swims s
+       ON s.swimmer_id = $1
+      AND s.swim_date BETWEEN b.year_start AND b.today</code></pre>
+  <ul>
+    <li><strong><code>FILTER</code></strong> lets one pass over the year's rows feed several totals: <q><a href="https://www.postgresql.org/docs/current/sql-expressions.html">only the input rows for which the <em>filter_clause</em> evaluates to true are fed to the aggregate function; other rows are discarded.</a></q></li>
+    <li><strong><code>count(DISTINCT s.swim_date)</code></strong> counts <a href="../reference/glossary.html#swim-day">swim days</a>, not rows. It <q>invokes the aggregate once for each distinct value of the expression</q>, so two swims on Monday are one swim day.</li>
+    <li><strong><code>date_trunc('week', …)</code></strong> gives the Monday. swimbot's weeks begin on Monday, and so do the manual's: <q><a href="https://www.postgresql.org/docs/current/functions-datetime.html">By definition, ISO weeks start on Mondays and the first week of a year contains January 4 of that year.</a></q> A test in the kit pins the Monday down, so a change of database cannot move the week quietly.</li>
+    <li><strong><code>LEFT JOIN</code> and <code>coalesce</code></strong> give a swimmer with no swims a row of zeros. Without them the answer is a null, and the manual warns you: <q><a href="https://www.postgresql.org/docs/current/functions-aggregate.html">In particular, <code>sum</code> of no rows returns null, not zero as one might expect</a></q>.</li>
+  </ul>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · six swims logged, then the panel</p>
+<pre><code><span class="cmd">$ npm run swim -- log ada 2000</span>
+Logged swim 6: 2000 yards on 2026-12-24. Day total 2000.
+<span class="cmd">$ npm run swim -- log ada 1500 2026-12-21</span>
+Logged swim 7: 1500 yards on 2026-12-21. Day total 1500.
+<span class="cmd">$ npm run swim -- log ada 500 2026-12-21</span>
+Logged swim 8: 500 yards on 2026-12-21. Day total 2000.
+<span class="cmd">$ npm run swim -- log ben 3000 2026-12-22</span>
+Logged swim 9: 3000 yards on 2026-12-22. Day total 3000.
+<span class="cmd">$ npm run swim -- log ada 1800 2026-12-14</span>
+Logged swim 10: 1800 yards on 2026-12-14. Day total 1800.
+<span class="cmd">$ npm run swim -- log ada 2200 2026-12-02</span>
+Logged swim 11: 2200 yards on 2026-12-02. Day total 2200.
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        2000 yards
+  week to date     4000 yards over 2 swim days
+  month to date    8000 yards over 4 swim days
+  year to date     8000 yards over 4 swim days</code></pre>
+  </div>
+  <p>Check the week by hand. Ada swam 2,000 yards on Thursday the 24th, and 1,500 and 500 on Monday the 21st. That is 4,000 yards from three swims on two swim days. Ben's swim is in the table and in none of Ada's totals.</p>
+  <p>The week-by-week view has a different trap. Group the swims by week and you get only the weeks that have swims, so a chart drawn from the result hides every week off. The kit builds the calendar first with <code>generate_series</code>, which <q><a href="https://www.postgresql.org/docs/current/functions-srf.html">Generates a series of values from <em>start</em> to <em>stop</em>, with a step size of <em>step</em></a></q>, and joins the swims onto it. Twelve weeks asked for, twelve rows back:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · the first five of twelve lines</p>
+<pre><code><span class="cmd">$ npm run swim -- weeks ada</span>
+  week of 2026-12-14    1800 yards  1 swim day
+  week of 2026-12-07       0 yards  0 swim days
+  week of 2026-11-30       0 yards  0 swim days
+  week of 2026-11-23       0 yards  0 swim days
+  week of 2026-11-16       0 yards  0 swim days</code></pre>
+  </div>
+
+  <h2 id="today">Whose today?</h2>
+  <p>Every total above hangs on one value: today. The recording was made at 8:38 pm on Thursday 24 December in New York. Ask the database what day it is:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 at 8:38 pm in New York · Postgres 18.7 on Neon · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run sql -- "SELECT current_setting('TimeZone') AS zone, CURRENT_DATE::text AS database_today, (now() AT TIME ZONE 'America/New_York')::date::text AS swim_day"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬───────┬────────────────┬──────────────┐
+│ (index) │ zone  │ database_today │ swim_day     │
+├─────────┼───────┼────────────────┼──────────────┤
+│ 0       │ 'GMT' │ '2026-12-25'   │ '2026-12-24' │
+└─────────┴───────┴────────────────┴──────────────┘</span>
+(1 row)</code></pre>
+  </div>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 152" role="img" aria-label="One instant on two clocks. The moment is 8:38 pm on Thursday in New York. On the database's clock, which keeps UTC, Thursday 24 December has ended and the instant falls early on Friday 25 December, so CURRENT_DATE says the 25th. On the swimmers' clock, in New York, Thursday 24 December still has more than three hours to run, so the swim day is the 24th.">
+      <text class="t-accent" x="229" y="20">8:38 pm Thursday in New York</text>
+      <text class="t-strong" x="8" y="57">Database clock</text>
+      <text class="t-small" x="8" y="73">UTC</text>
+      <rect class="box" x="140" y="40" width="166" height="40"/>
+      <text x="150" y="65">Thu 24 Dec</text>
+      <rect class="box" x="306" y="40" width="166" height="40"/>
+      <text class="t-strong" x="338" y="57">Fri 25 Dec</text>
+      <text class="t-small" x="338" y="72">CURRENT_DATE</text>
+      <text class="t-strong" x="8" y="113">Swimmers' clock</text>
+      <text class="t-small" x="8" y="129">New York</text>
+      <rect class="box" x="140" y="96" width="235" height="40"/>
+      <text class="t-strong" x="150" y="113">Thu 24 Dec</text>
+      <text class="t-small" x="150" y="128">the swim day</text>
+      <rect class="box" x="375" y="96" width="97" height="40"/>
+      <text x="385" y="121">Fri 25 Dec</text>
+      <path class="line-accent" d="M329 28V146"/>
+    </svg>
+    <figcaption>The same instant, read on two clocks. The database's Thursday ended at 7 pm New York time. The swimmers' Thursday had more than three hours left.</figcaption>
+  </figure>
+
+  <p>Had the kit asked the database for today, Thursday evening's swim would be filed under Friday, and every Sunday evening the week-to-date total would restart before the swimmers' week had ended. So the kit never asks. <code class="nb">lib/dates.ts</code> works out the swim day in the swimmers' zone, in code:</p>
+  <pre><code>export const SWIM_ZONE = 'America/New_York';
+
+/** The calendar date in `zone` at the instant `now`, as YYYY-MM-DD. */
+export function todayIn(zone: string, now: Date): string {
+  // The en-CA locale writes dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}</code></pre>
+  <p>Every statement then receives that date as a plain value, the <code>$2::date</code> in the panel above. No query in the store says <code>CURRENT_DATE</code>. The only <code>now()</code> is the default that stamps <code>logged_at</code>, which is an instant and means the same in every zone. The same value drives the rules, so a swim dated the 25th was refused while the database itself thought it was the 25th:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 at 8:38 pm in New York · Postgres 18.7 on Neon</p>
+<pre><code><span class="cmd">$ npm run swim -- log ada 400 2026-12-25</span>
+SwimRuleError: 2026-12-25 is in the future. Today is 2026-12-24.</code></pre>
+  </div>
+  <p>You cannot settle this by setting the server's zone. On Vercel, <code>TZ</code> is on the list of variable names that <q><a href="https://vercel.com/docs/environment-variables/reserved-environment-variables">are reserved and therefore unavailable for use</a></q>. Nor should you want to: a total that depends on a machine's setting breaks, quietly, on the day the app moves.</p>
+
+  <h2 id="types">The same answer from every driver</h2>
+  <p>The seam has two databases behind it: <a href="../reference/glossary.html#node-postgres">node-postgres</a> in production and <a href="../reference/glossary.html#pglite">PGlite</a> in the tests. Asked the same question, they answer in different JavaScript types. Here is one query sent twice through node-postgres, first plainly and then with casts:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon, from a machine set to New York time · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run sql -- "SELECT id, swimmer_id, swim_date, yards, raw_phrase FROM swims ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬──────┬────────────┬──────────────────────────┬───────┬──────────────┐
+│ (index) │ id   │ swimmer_id │ swim_date                │ yards │ raw_phrase   │
+├─────────┼──────┼────────────┼──────────────────────────┼───────┼──────────────┤
+│ 0       │ '6'  │ 1          │ 2026-12-24T05:00:00.000Z │ 2000  │ '2000 yards' │
+│ 1       │ '9'  │ 2          │ 2026-12-22T05:00:00.000Z │ 3000  │ '3000 yards' │
+│ 2       │ '10' │ 1          │ 2026-12-14T05:00:00.000Z │ 1800  │ '1800 yards' │
+└─────────┴──────┴────────────┴──────────────────────────┴───────┴──────────────┘</span>
+(3 rows)
+
+<span class="cmd">$ npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, raw_phrase FROM swims ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬────┬────────────┬──────────────┬───────┬──────────────┐
+│ (index) │ id │ swimmer_id │ swim_date    │ yards │ raw_phrase   │
+├─────────┼────┼────────────┼──────────────┼───────┼──────────────┤
+│ 0       │ 6  │ 1          │ '2026-12-24' │ 2000  │ '2000 yards' │
+│ 1       │ 9  │ 2          │ '2026-12-22' │ 3000  │ '3000 yards' │
+│ 2       │ 10 │ 1          │ '2026-12-14' │ 1800  │ '1800 yards' │
+└─────────┴────┴────────────┴──────────────┴───────┴──────────────┘</span>
+(3 rows)</code></pre>
+  </div>
+  <p>In the first answer <code>id</code> is the string <code>'6'</code>, and <code>swim_date</code> is a JavaScript <code>Date</code> at five in the morning UTC, which is midnight in New York, the time zone of the machine that ran the query. The driver documents the second: <q><a href="https://node-postgres.com/features/types">node-postgres converts <code>DATE</code> and <code>TIMESTAMP</code> columns into the local time of the node process set at <code>process.env.TZ</code>.</a></q> The id is a <code>bigint</code>, which can exceed what a JavaScript number holds exactly, and it arrives as text. So does every <code>count(*)</code>, and every <code>sum</code> of an integer column, because both are <code>bigint</code> too. PGlite returned plain numbers for the same columns.</p>
+  <p>That difference is how a bug gets past a green test run. Add two strings and <code>'2000' + '1500'</code> is <code>'20001500'</code>: a test on PGlite would pass, and production would show a week of twenty million yards. So the store decides the types in SQL, once, in the list every query returns:</p>
+  <pre><code>const SWIM_COLUMNS = `
+  id::int AS id,
+  swim_date::text AS "swimDate",
+  yards,
+  raw_phrase AS "rawPhrase",
+  to_char(logged_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "loggedAt"`;</code></pre>
+  <p>It is the driver's own advice: <q>To circumvent the type parsing completely do something like the following</q>, followed by a query that casts each column to text. An <code>int</code> holds about two billion, more than a swim log will reach. After the casts both drivers return the same plain values, and the tests are testing what production runs.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>The panel is a <code>groupby</code> with several conditional aggregations, done in one pass. The week-by-week query is the habit you already have before plotting a time series: reindex onto a full date range, so that the empty weeks show as zeros. And you have met naive timestamps: a date with no zone attached is a decision somebody forgot to write down. The analogy breaks at sharing. A DataFrame is your private copy, and nobody changes it while you read. A table is being written while you read it, which is why the transaction and the request id have no counterpart in a notebook.</p>
+  </div>
+
+  <div class="reveal" id="l4-reports" data-min-chars="160">
+    <p class="reveal-title">Your turn: four bug reports</p>
+    <p>An invented case. A food bank in Honolulu records its deliveries through a small chat bot. The app and its database both keep time in UTC, and Honolulu is ten hours behind. Volunteers have sent four reports:</p>
+    <ol>
+      <li>A driver on a weak signal pressed Send twice. One delivery of 40 boxes is in the table twice.</li>
+      <li>A volunteer corrected Tuesday's total. The dashboard showed Tuesday as zero for a moment. Another time the app reported an error, and Tuesday stayed empty.</li>
+      <li>Deliveries logged after two in the afternoon appear under tomorrow's date.</li>
+      <li>The weekly chart leaves out weeks with no deliveries, so the line looks steadier than the year was.</li>
+    </ol>
+    <p>For each report, name the cause in one sentence and the change you would make.</p>
+    <label for="l4-answer">Four causes and four changes</label>
+    <textarea id="l4-answer" rows="8"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>1. Nothing tells the two sends apart from two deliveries.</strong> Give each message an id chosen by the sender, store it in a unique column, and insert with <code>ON CONFLICT DO NOTHING</code>. A second send then finds the first row and says so.</p>
+      <p><strong>2. The delete and the insert were separate statements.</strong> Put both in one transaction, on one connection checked out of the pool. Readers then see the old total or the new one, and an error undoes the delete.</p>
+      <p><strong>3. The date came from the database's clock.</strong> Two in the afternoon in Honolulu is midnight UTC. Work out the delivery day in <code class="nb">Pacific/Honolulu</code> in code, pass it in as a value, and store it in a <code>date</code> column.</p>
+      <p><strong>4. Grouping returns only the weeks that have rows.</strong> Build the list of weeks with <code>generate_series</code>, left join the deliveries onto it, and wrap the sum in <code>coalesce</code> so that an empty week is a zero.</p>
+      <p>Judge yours on two counts. Did each cause name a mechanism, and not just restate the symptom? And did each change put the rule where it cannot be skipped: in the table for the first, in a transaction for the second, in one function for the third?</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 5 minutes</p>
+    <p><a href="https://node-postgres.com/features/transactions">node-postgres, <cite>Transactions</cite></a>. One short page: check a client out of the pool, <code>BEGIN</code>, do the work, <code>COMMIT</code> or <code>ROLLBACK</code>, and release the client whatever happened.</p>
+    <p>Bear in mind what kind of page it is. This is a driver's documentation, written by its maintainers to show the calls, so its example leaves out everything about your data. The kit wraps the same pattern once, in <code class="nb">lib/db-postgres.ts</code>, so that no other file has to remember it.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Give the <a href="../tutor.html#queries">AI tutor</a> one write that an app you know performs, and have it question you: what if it runs twice, what if it stops halfway, and whose today does it use? The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the SQL patterns are on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Six questions, from memory. The last two reach back to lessons 2 and 3.</p>
+    <script type="application/json">
+{
+  "id": "lesson-4",
+  "questions": [
+    {
+      "id": "l4-q1",
+      "prompt": "A message arrives a second time with the same request id. What does the log's INSERT do?",
+      "options": ["It inserts nothing, returning no row", "It inserts a second identical row", "It raises a duplicate key error", "It updates the first row's timestamp"],
+      "answer": 0,
+      "why": "ON CONFLICT (request_id) DO NOTHING avoids inserting the row and raises no error, so RETURNING gives back nothing. The store takes the empty result as the sign of a duplicate, reads the existing swim, and the bot answers Already logged."
+    },
+    {
+      "id": "l4-q2",
+      "prompt": "Why does a correction check one client out of the pool for its delete and its insert?",
+      "options": ["A transaction lives on one connection", "The pool forbids DELETE statements entirely", "Neon bills for each connection separately", "Two connections would be much slower"],
+      "answer": 0,
+      "why": "node-postgres says you must use the same client instance for all statements within a transaction, and not to use transactions with pool.query. A pool gives each query whichever connection is free, so BEGIN and DELETE could travel down different ones."
+    },
+    {
+      "id": "l4-q3",
+      "prompt": "At 8:38 pm on Thursday in New York, which day did the database's CURRENT_DATE give, and which did the kit use as the swim day?",
+      "options": ["Database Friday, kit Thursday", "Database Thursday, kit Friday", "Database Thursday, kit Thursday", "Database Friday, kit Friday"],
+      "answer": 0,
+      "why": "The database keeps UTC, where Friday had begun five hours earlier. The kit works out the swim day in America/New_York in code and passes it to each query as a value, so the swimmers' Thursday lasted until their own midnight."
+    },
+    {
+      "id": "l4-q4",
+      "prompt": "Why does the panel use count(DISTINCT swim_date) and not count(*)?",
+      "options": ["Two swims on one day count once", "It runs faster on a large table", "It leaves out rows with null yards", "It returns a number, not a string"],
+      "answer": 0,
+      "why": "The panel reports swim days. Ada logged 1,500 and 500 yards on the same Monday: two rows, one swim day. DISTINCT invokes the aggregate once for each distinct date. Both forms return a bigint, which is why the query also casts to int."
+    },
+    {
+      "id": "l4-q5",
+      "prompt": "From lesson 3: Postgres answers an insert with error code 23503. Which rule spoke?",
+      "options": ["A foreign key was violated", "A check constraint was violated", "A unique constraint was violated", "A not-null column was empty"],
+      "answer": 0,
+      "why": "23503 is a foreign key violation: the swim named a swimmer who does not exist. A check constraint answers 23514, a unique constraint 23505, and a not-null column 23502."
+    },
+    {
+      "id": "l4-q6",
+      "prompt": "From lesson 2: which variable holds the pooled connection string that the app uses?",
+      "options": ["DATABASE_URL", "DATABASE_URL_UNPOOLED", "PGHOST_UNPOOLED", "NEON_PROJECT_ID"],
+      "answer": 0,
+      "why": "The integration sets DATABASE_URL to the pooled string, the one whose host name ends in -pooler, and DATABASE_URL_UNPOOLED to the direct one, which the kit uses only for migrations."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what makes the log safe to repeat, why must a transaction stay on one client, what does FILTER do in the panel, and why does the kit work out today in code?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The food bank is invented. Every transcript on this page is from one recorded run against Postgres 18.7 on Neon, with the endpoint name replaced.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0003-schema-and-migrations.html"><span>Lesson 3</span>A schema that refuses bad rows</a>
+    <a class="next" href="0005-the-chatbot-calls-tools.html"><span>Lesson 5</span>The model asks, your code writes</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

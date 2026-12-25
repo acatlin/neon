@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3: A schema that refuses bad rows · Neon on Vercel</title>
+<meta name="description" content="Putting an app&#x27;s rules into the table itself: identity columns, NOT NULL, foreign keys, CHECK and UNIQUE constraints, the error code each one returns, and the rules a table cannot hold. Then migrations: adding a required column to a table that already has rows, a runner that is safe to run twice and by two builds at once, and running it in the Vercel build. With recorded refusals from Postgres 18 and an exercise on a lending table.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li class="past"></li><li class="past"></li><li aria-current="step"></li><li></li><li></li><li></li>
+  </ol>
+  <p class="eyebrow">Lesson 3 of 6 · about 15 minutes</p>
+  <h1>A schema that refuses bad rows</h1>
+  <p class="lede">A JSON file stores whatever you write to it. A table can say no. This lesson puts swimbot's rules into the table itself, and then changes that table safely once it has rows in it.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Read a <code>CREATE TABLE</code> and say what each constraint refuses, and <strong>add a required column to a table that already has rows</strong> without breaking the app that is running.</p>
+  </div>
+
+  <h2 id="tables">Read the table as a list of refusals</h2>
+  <p>The whole <a href="../reference/glossary.html#schema">schema</a> is two tables, <code>swimmers</code> and <code>swims</code>. This is the second, from <code>migrations/0001_swimmers_and_swims.sql</code>:</p>
+  <pre><code>CREATE TABLE swims (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  swimmer_id  smallint NOT NULL REFERENCES swimmers (id),
+  swim_date   date NOT NULL,
+  yards       integer NOT NULL CHECK (yards BETWEEN 1 AND 30000),
+  raw_phrase  text NOT NULL,
+  logged_at   timestamptz NOT NULL DEFAULT now()
+);</code></pre>
+  <p>Everything after a column's type is a <a href="../reference/glossary.html#constraint">constraint</a>: a rule the table checks on every write, whoever is writing. A bug, a retry, a careless script or a confused model can each get past application code. None of them gets past these.</p>
+  <ul>
+    <li><strong><code>GENERATED ALWAYS AS IDENTITY</code>.</strong> The table numbers its own rows. <q><a href="https://www.postgresql.org/docs/current/ddl-identity-columns.html">An identity column is a special column that is generated automatically from an implicit sequence.</a></q> <code>ALWAYS</code>, the manual says, <q>provides some more protection against accidentally inserting an explicit value</q>.</li>
+    <li><strong><code>PRIMARY KEY</code>.</strong> <q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A primary key constraint indicates that a column, or group of columns, can be used as a unique identifier for rows in the table.</a></q></li>
+    <li><strong><code>NOT NULL</code>.</strong> <q>A not-null constraint simply specifies that a column must not assume the null value.</q> Every column here has it. A swim with no date is not a swim.</li>
+    <li><strong><code>REFERENCES swimmers (id)</code>.</strong> A <a href="../reference/glossary.html#foreign-key">foreign key</a>: <q>the values in a column (or a group of columns) must match the values appearing in some row of another table.</q> A swim always belongs to a swimmer who exists.</li>
+    <li><strong><code>date</code>.</strong> A type is a rule too. A <code>date</code> is a calendar day, in the manual's table <q><a href="https://www.postgresql.org/docs/current/datatype-datetime.html">date (no time of day)</a></q>, and 30 February is not one.</li>
+    <li><strong><code>CHECK (yards BETWEEN 1 AND 30000)</code>.</strong> A <a href="../reference/glossary.html#check-constraint">check constraint</a>. The lower bound refuses zero. The upper bound catches a slipped digit: nobody swims 300,000 yards in a day.</li>
+    <li><strong><code>timestamptz DEFAULT now()</code>.</strong> The instant the row was written, filled in by the table. <q>All timezone-aware dates and times are stored internally in UTC.</q></li>
+  </ul>
+  <p>Notice that one row holds two kinds of time. <code>swim_date</code> is the day the swim happened, a <a href="../reference/glossary.html#swim-day">swim day</a> in the swimmers' own time zone. <code>logged_at</code> is the instant somebody told the bot. Lesson 4 shows what goes wrong when the two are confused. And <code>raw_phrase</code> keeps the swimmer's own words, such as <q>1,500 meters</q>, beside the canonical number of yards.</p>
+  <p>The <code>swimmers</code> table has one line worth reading: <code>code text NOT NULL UNIQUE CHECK (code ~ '^[0-9]{4}$')</code>. The code is exactly four digits. It is text, so <code>0042</code> keeps its zeros, and <a href="../reference/glossary.html#unique-constraint">unique</a>, so it names one swimmer.</p>
+
+  <h2 id="refused">What Postgres said to five bad rows</h2>
+  <p>Each row below was sent to Postgres 18.7 on Neon on 24 December 2026, straight past the app's own checks. <a href="../demos/0002-migrate-seed-refuse.html">Demonstration 2</a> has the whole recording.</p>
+  <div class="table-wrap">
+    <table>
+      <caption>Five rows, five refusals</caption>
+      <thead><tr><th scope="col">The row tried</th><th scope="col">Refused by</th><th scope="col">Postgres answered</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">A swim of 0 yards</th><td>Check</td><td><code>23514</code> new row for relation "swims" violates check constraint "swims_yards_check"</td></tr>
+        <tr><th scope="row">A swim for swimmer 9, who does not exist</th><td>Foreign key</td><td><code>23503</code> insert or update on table "swims" violates foreign key constraint "swims_swimmer_id_fkey"</td></tr>
+        <tr><th scope="row">A swim on 30 February</th><td>The <code>date</code> type</td><td><code>22008</code> date/time field value out of range: "2026-02-30"</td></tr>
+        <tr><th scope="row">The same request sent twice</th><td>Unique</td><td><code>23505</code> duplicate key value violates unique constraint "swims_request_id_key"</td></tr>
+        <tr><th scope="row">A swimmer with the code 12345</th><td>Check</td><td><code>23514</code> new row for relation "swimmers" violates check constraint "swimmers_code_check"</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Two things make these errors useful. The five-character code says what kind of rule spoke, so a program can test for <code>23505</code> without reading the sentence. And the name at the end says which rule: Postgres built <code>swims_yards_check</code> from the table, the column and the kind of constraint.</p>
+
+  <h2 id="cannot">What a table cannot refuse</h2>
+  <p>Two of swimbot's rules are not in the table, and a third kind of rule never could be. Each shows a limit.</p>
+  <ul>
+    <li><strong>A fraction.</strong> A swim of <code>1500.5</code> yards was not refused. The column is an integer, so Postgres rounded the value to fit, stored 1501, and the check saw a number inside its range. The rule that yards are whole lives in code, in <code>checkYards</code> in <code class="nb">lib/store.ts</code>, which runs before the insert.</li>
+    <li><strong>The future.</strong> <q>No swims dated after today</q> depends on what today is, and the manual is plain about that: <q>PostgreSQL assumes that <code>CHECK</code> constraints' conditions are immutable, that is, they will always give the same result for the same input row.</q> Postgres will still accept a check that compares a date with <code>CURRENT_DATE</code>. That is the trap. The check runs when the row is written and never again, and it uses the database's today, not the swimmers'.</li>
+    <li><strong>Other rows.</strong> <q>PostgreSQL does not support <code>CHECK</code> constraints that reference table data other than the new or updated row being checked.</q> swimbot has no such rule today, but customers ask for them: <q>no more than one swim an hour</q> is about several rows, so a check cannot hold it.</li>
+  </ul>
+  <p>That gives a rule of thumb. A rule that can be judged from one row alone, and will be true of that row for ever, belongs in the table. A rule that depends on the clock, on who is asking, or on other rows belongs in code, inside a <a href="../reference/glossary.html#transaction">transaction</a>.</p>
+  <p>One more surprise from the same recording: the first two swims that were stored got the ids 3 and 5. Each refused insert before them had used up a number, and Postgres does not hand numbers back: <q><a href="https://www.postgresql.org/docs/current/functions-sequence.html">the value obtained by <code>nextval</code> is not reclaimed for re-use if the calling transaction later aborts.</a></q> An id says which row. It never says how many rows there are.<span class="snref"></span><span class="sidenote">The 30 February row used up no number: the date was refused before the row was built. That is why the gaps are at 1, 2 and 4.</span></p>
+
+  <h2 id="migrations">Changing a table that already has rows</h2>
+  <p>A <a href="../reference/glossary.html#migration">migration</a> is a numbered SQL file that moves the schema one step. The kit has two. The first creates the tables. The second was written after a real fault: a phone on a weak signal sent the same message twice, and the swim was logged twice. The cure is a new column, <code>request_id</code>, that every row must have and no two rows may share. It is an <a href="../reference/glossary.html#idempotency-key">idempotency key</a>, and lesson 5 puts it to work.</p>
+  <p>But the table already has rows. Here is the obvious statement, tried on a table holding two swims:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the kit's own Postgres in a local folder, PostgreSQL 19.0 · <code>note</code> is a made-up column</p>
+<pre><code><span class="cmd">$ npm run sql -- "ALTER TABLE swims ADD COLUMN note text NOT NULL"</span>
+-- pglite folder .data/lesson3
+ERROR 23502: column "note" of relation "swims" contains null values</code></pre>
+  </div>
+  <p>The old rows have nothing to put in the new column, and the table will not pretend. There are two honest ways through, and choosing between them is the skill.</p>
+  <p><strong>One value suits every old row.</strong> Then say so with a default, and one statement does it: <q><a href="https://www.postgresql.org/docs/current/sql-altertable.html">When a column is added with <code>ADD COLUMN</code> and a non-volatile <code>DEFAULT</code> is specified, the default value is evaluated at the time of the statement and the result stored in the table's metadata, where it will be returned when any existing rows are accessed.</a></q> The same statement with <code>DEFAULT ''</code> succeeded, and both old rows read back an empty note.</p>
+  <p><strong>Each old row needs a value of its own.</strong> A request id cannot share a default, because it must be unique. So <code class="nb">migrations/0002_request_id.sql</code> takes three steps:</p>
+  <pre><code>ALTER TABLE swims ADD COLUMN request_id text;
+
+UPDATE swims SET request_id = 'before-0002-' || id WHERE request_id IS NULL;
+
+ALTER TABLE swims ALTER COLUMN request_id SET NOT NULL;
+
+ALTER TABLE swims ADD CONSTRAINT swims_request_id_key UNIQUE (request_id);</code></pre>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 196" role="img" aria-label="A required column arriving in three steps, drawn as the same three-row table three times. Step one, add it empty: the new request_id column is null in every old row. Step two, fill the old rows: each row gets a key of its own, before-0002-1, before-0002-2 and before-0002-3. Step three, lock it: the column is set NOT NULL and UNIQUE, so an empty key or a repeated key is refused from then on.">
+      <rect class="box" x="6" y="6" width="140" height="184" rx="6"/>
+      <text class="t-strong" x="18" y="28">1. Add it empty</text>
+      <text class="t-small" x="18" y="46">ADD COLUMN</text>
+      <text class="t-small" x="18" y="74">id</text><text class="t-small" x="46" y="74">request_id</text>
+      <path class="line" d="M18 80H134"/>
+      <text x="18" y="100">1</text><text class="t-small" x="46" y="100">null</text>
+      <text x="18" y="120">2</text><text class="t-small" x="46" y="120">null</text>
+      <text x="18" y="140">3</text><text class="t-small" x="46" y="140">null</text>
+      <text class="t-small" x="18" y="164">Old rows may have</text>
+      <text class="t-small" x="18" y="179">no key, for now</text>
+      <path class="line" d="M146 98H162"/><path class="arrowhead" d="M170 98l-9-5v10z"/>
+      <rect class="box" x="170" y="6" width="140" height="184" rx="6"/>
+      <text class="t-strong" x="182" y="28">2. Fill old rows</text>
+      <text class="t-small" x="182" y="46">UPDATE … SET</text>
+      <text class="t-small" x="182" y="74">id</text><text class="t-small" x="210" y="74">request_id</text>
+      <path class="line" d="M182 80H298"/>
+      <text x="182" y="100">1</text><text class="t-small" x="210" y="100">before-0002-1</text>
+      <text x="182" y="120">2</text><text class="t-small" x="210" y="120">before-0002-2</text>
+      <text x="182" y="140">3</text><text class="t-small" x="210" y="140">before-0002-3</text>
+      <text class="t-small" x="182" y="164">Each old row gets</text>
+      <text class="t-small" x="182" y="179">a key of its own</text>
+      <path class="line" d="M310 98H326"/><path class="arrowhead" d="M334 98l-9-5v10z"/>
+      <rect class="box-accent" x="334" y="6" width="140" height="184" rx="6"/>
+      <text class="t-strong" x="346" y="28">3. Lock it</text>
+      <text class="t-small" x="346" y="46">NOT NULL, UNIQUE</text>
+      <text class="t-small" x="346" y="74">id</text><text class="t-small" x="374" y="74">request_id</text>
+      <path class="line" d="M346 80H462"/>
+      <text x="346" y="100">1</text><text class="t-small" x="374" y="100">before-0002-1</text>
+      <text x="346" y="120">2</text><text class="t-small" x="374" y="120">before-0002-2</text>
+      <text x="346" y="140">3</text><text class="t-small" x="374" y="140">before-0002-3</text>
+      <text class="t-small" x="346" y="164">An empty key or a</text>
+      <text class="t-small" x="346" y="179">repeat is refused</text>
+    </svg>
+    <figcaption>Make room, repair the old rows, then lock. The order matters: the lock in step three can only be fitted once every row already obeys it.</figcaption>
+  </figure>
+
+  <p>The same order works for any rule that arrives late. A constraint added to a table is checked against the rows already there, and it will not go on while one of them breaks it. The exercise below has a case.</p>
+  <p>Two rules of the road. Never edit a migration that has run anywhere: other databases have applied the old text and will not apply the file again. Write a new file. And a migration only moves forward. Undoing one is another migration, or a restore, which is lesson 6.</p>
+
+  <h2 id="runner">Safe to run twice, and by two builds at once</h2>
+  <p><code>npm run db:migrate</code> is about forty lines, in <code class="nb">lib/migrate.ts</code>. It keeps a table, <code>schema_migrations</code>, naming each file it has applied. For every file in the folder, in name order, it does this:</p>
+  <pre><code>const applied = await db.transaction(async (tx) =&gt; {
+  await tx.query('SELECT pg_advisory_xact_lock($1)', [MIGRATION_LOCK]);
+  const seen = await tx.query('SELECT 1 FROM schema_migrations WHERE name = $1', [name]);
+  if (seen.length &gt; 0) return false;
+  await tx.exec(script);
+  await tx.query('INSERT INTO schema_migrations (name) VALUES ($1)', [name]);
+  return true;
+});</code></pre>
+  <p>Three properties come from those lines.</p>
+  <ul>
+    <li><strong>All or nothing.</strong> The file and the row that records it are one transaction. One of the kit's tests feeds it a file whose second statement is nonsense, and checks that the table made by the first statement is gone and nothing was recorded. Fix the file and run again.</li>
+    <li><strong>Safe to repeat.</strong> A second run finds both names and applies nothing.</li>
+    <li><strong>Safe to race.</strong> Two deployments can build in the same minute. The first statement takes an <a href="../reference/glossary.html#advisory-lock">advisory lock</a>, and a second run waits for it. It is the kind tied to the transaction, which <q><a href="https://www.postgresql.org/docs/current/explicit-locking.html">are automatically released at the end of the transaction, and there is no explicit unlock operation</a></q>, so a crashed build cannot leave the lock held.</li>
+  </ul>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon, starting from an empty database · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run db:migrate</span>
+Migrating ep-example-123456 (direct connection)
+  applied   0001_swimmers_and_swims.sql
+  applied   0002_request_id.sql
+Done: 2 applied, 0 already in place.
+
+<span class="cmd">$ npm run db:migrate</span>
+Migrating ep-example-123456 (direct connection)
+  in place  0001_swimmers_and_swims.sql
+  in place  0002_request_id.sql
+Done: 0 applied, 2 already in place.</code></pre>
+  </div>
+  <p>Note the first line of each run: <q>direct connection</q>. Migrations use <code>DATABASE_URL_UNPOOLED</code>, as lesson 2 explained.</p>
+  <p>On Vercel the kit runs its migrations in the build. Neon's <a href="https://neon.com/docs/guides/vercel-managed-integration">integration guide</a> recommends it, <q>add migration commands to your Vercel build configuration</q>, and gives the reason: <q>This ensures schema changes in your commits are applied to each preview deployment's database branch.</q> In the kit that is one line of <code>vercel.json</code>:</p>
+  <pre><code>{ "buildCommand": "npm run db:migrate &amp;&amp; npm run build" }</code></pre>
+  <p>Vercel reads it from the commit: <q><a href="https://vercel.com/docs/builds/configure-a-build">The <code>buildCommand</code> property in <code>vercel.json</code> or <code>vercel.ts</code> takes precedence over the dashboard setting for deployments from that commit.</a></q><span class="snref"></span><span class="sidenote">This build command has not been run on Vercel for this site. The two commands in it were run in that order on a development machine, against Neon.</span></p>
+  <p>One consequence deserves a sentence of its own. The migration runs during the build, before the new code takes any traffic. For that minute the old code is answering requests against the new schema. So a migration must leave the old code working: add, fill and lock, as above. Renaming or dropping something the running code still reads belongs in a later deployment, once nothing uses it.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>You may have declared a schema for a DataFrame, with a library that checks types and ranges when data arrives, and refused a file that broke it. A table's constraints are that schema, attached to the data and impossible to skip. A migration is the same idea as a versioned step in a pipeline: small, numbered, kept in Git and applied in order. The analogy breaks at rebuilding. If a DataFrame goes wrong you run the pipeline again from the source files. A production table is the source, so a migration has to carry the old rows forward and can never start again from nothing.</p>
+  </div>
+
+  <div class="reveal" id="l3-loans" data-min-chars="160">
+    <p class="reveal-title">Your turn: a rule that arrives late</p>
+    <p>An invented case. A neighbourhood tool library lends drills and ladders. Its table holds 4,000 loans:</p>
+    <pre><code>CREATE TABLE loans (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  member_id  integer NOT NULL,
+  tool       text NOT NULL,
+  lent_on    date NOT NULL
+);</code></pre>
+    <p>Until now every loan was due 14 days after it was lent, and the app worked that out when asked. Some tools are about to get longer loans, so the library wants a required column, <code>due_on</code>. It also has four rules:</p>
+    <ol>
+      <li>A loan cannot be due before it was lent.</li>
+      <li>Every loan belongs to a member who exists.</li>
+      <li>A member may hold at most three tools at once.</li>
+      <li>A loan cannot be lent on a date in the future.</li>
+    </ol>
+    <p>Write the migration that adds <code>due_on</code>. Then, for each rule, say whether it belongs in the table or in code, and why.</p>
+    <label for="l3-answer">Your migration and your four decisions</label>
+    <textarea id="l3-answer" rows="8"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>The migration.</strong> No single default is honest here: each old loan's due date depends on its own <code>lent_on</code>. So it takes three steps, and all three were run on the kit's Postgres:</p>
+      <pre><code>ALTER TABLE loans ADD COLUMN due_on date;
+UPDATE loans SET due_on = lent_on + 14;
+ALTER TABLE loans ALTER COLUMN due_on SET NOT NULL;</code></pre>
+      <p><strong>Rule 1: the table.</strong> <code>CHECK (due_on &gt;= lent_on)</code>. It compares two columns of one row and stays true for ever.</p>
+      <p><strong>Rule 2: the table.</strong> <code>FOREIGN KEY (member_id) REFERENCES members (id)</code>. Expect a fight. With one old loan pointing at a member who had gone, adding it failed with <code>23503</code>. After that row was repaired, the same statement succeeded. Old rows are repaired first, and then the lock goes on.</p>
+      <p><strong>Rule 3: code.</strong> It is about a member's other rows, and a check sees only the row being written. Count the open loans and insert the new one inside one transaction.</p>
+      <p><strong>Rule 4: code.</strong> The future depends on the clock, and on whose clock. Postgres accepted <code>CHECK (lent_on &lt;= CURRENT_DATE)</code> when it was tried, which proves only that it will let you write a rule it cannot keep.</p>
+      <p>Judge yours on three counts. Did you fill the old rows before forbidding nulls? Did you sort the rules by what a single row can show, not by how important each rule is? And did you expect old data to break a new constraint?</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 12 minutes</p>
+    <p><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">PostgreSQL manual, <cite>Constraints</cite></a>. Check, not-null, unique, primary key and foreign key constraints, each with a short example, and the two notes quoted above about what a check may not depend on.</p>
+    <p>Bear in mind which version you are reading. The address with <code>current</code> in it showed the manual for PostgreSQL 19 on the day these pages were written, and Neon creates new databases on 18. The constraints in this lesson behave the same in both, but when a page describes something new, use the version menu at the top of the page before you rely on it.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Give the <a href="../tutor.html#schema">AI tutor</a> a table from your own work and its unwritten rules, and have it question you about which belong in the table, which in code, and how you would add each to a table that already has rows. The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the error codes are on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Six questions, from memory. The last two reach back to lessons 1 and 2.</p>
+    <script type="application/json">
+{
+  "id": "lesson-3",
+  "questions": [
+    {
+      "id": "l3-q1",
+      "prompt": "A script inserts a swim of 1500.5 yards straight into the integer column yards. What happened in the recorded run?",
+      "options": ["The table refused the row", "The table stored 1500 yards", "The table stored 1501 yards", "The table stored 1500.5 yards"],
+      "answer": 2,
+      "why": "Postgres rounded the value to fit the integer column and stored 1501. The check constraint only knows the range 1 to 30,000, and 1501 is inside it. The rule that yards are a whole number is enforced in code, before the insert."
+    },
+    {
+      "id": "l3-q2",
+      "prompt": "Why does the migration that adds request_id take three steps instead of one ADD COLUMN with NOT NULL?",
+      "options": ["Because Neon limits each migration's size", "Because old rows need values first", "Because text columns cannot be unique", "Because the pooler forbids ALTER TABLE"],
+      "answer": 1,
+      "why": "A table with rows refuses a new NOT NULL column that has nothing to put in the old rows: error 23502. A default would fill them, but a request id must be unique, so no single default works. The migration adds the column empty, gives each old row its own value, and only then forbids nulls and repeats."
+    },
+    {
+      "id": "l3-q3",
+      "prompt": "Which rule cannot be kept by a CHECK constraint?",
+      "options": ["Yards are between 1 and 30,000", "A swimmer's code is four digits", "A loan is due after lending", "A swim is not after today"],
+      "answer": 3,
+      "why": "Today changes. The manual says PostgreSQL assumes a check's condition always gives the same result for the same row. A check that compares with the current date runs once, when the row is written, and uses the database's date. The other three can be judged from the row alone, for ever."
+    },
+    {
+      "id": "l3-q4",
+      "prompt": "You run npm run db:migrate a second time on the same database. What does it do?",
+      "options": ["It applies nothing and says so", "It applies both files once more", "It drops the tables and rebuilds", "It fails on the first file"],
+      "answer": 0,
+      "why": "The runner records each applied file in schema_migrations, in the same transaction as the file itself. The second run found both names and reported 0 applied, 2 already in place."
+    },
+    {
+      "id": "l3-q5",
+      "prompt": "From lesson 2: for how long does the pooler lend a client a real connection?",
+      "options": ["For one transaction only", "For one whole session", "For one calendar day", "For one function instance"],
+      "answer": 0,
+      "why": "Neon runs PgBouncer in transaction mode: a server connection returns to the pool after each transaction completes. That is why work that needs a continuous session, such as a migration, uses the direct connection."
+    },
+    {
+      "id": "l3-q6",
+      "prompt": "From lesson 1: what does one CU-hour measure?",
+      "options": ["Compute size times hours awake", "Storage size times hours kept", "Queries answered in one hour", "Branches created in one hour"],
+      "answer": 0,
+      "why": "CU-hours are the size of the compute multiplied by the hours it was awake. A 0.25 CU compute awake for four hours uses one CU-hour, and the Free plan gives each project 100 a month."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what does each constraint in the swims table refuse, which rules cannot live in a table, what are the three steps for a required column, and why is the migration runner safe to run twice?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The tool library is invented. The refusals in the table were recorded on Neon, and the <code>ALTER TABLE</code> statements were run on the kit's local Postgres.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0002-connect-from-install-to-first-query.html"><span>Lesson 2</span>Connect: from install to first query</a>
+    <a class="next" href="0004-the-four-verbs-in-sql.html"><span>Lesson 4</span>Four verbs and a panel, in SQL</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

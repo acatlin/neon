@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstration 3: The four verbs from the terminal · Neon on Vercel</title>
+<meta name="description" content="An in-class demonstration with no model involved. Log a swim, backfill a week, correct a day and delete, reading the panel after each, at 8:38 in the evening in New York when the database&#x27;s own date is already tomorrow. Then the same three rows read twice: as the driver returns them, and with casts. With commands to repeat and recorded output from Neon.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos" aria-current="true">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Demonstration 3 of 5 · in class · about 8 minutes</p>
+  <h1>The four verbs from the terminal</h1>
+  <p class="lede">Log, backfill, correct and delete, with the panel after each. No model is involved: one command calls the same functions the chatbot will call in the next demonstration. It was recorded at 8:38 in the evening in New York, an hour when the database's date is already tomorrow.</p>
+
+  <div class="callout win">
+    <p class="callout-title">What this shows</p>
+    <ul>
+      <li>Each verb is a short piece of SQL in <code class="nb">lib/store.ts</code>, and the <a href="../reference/glossary.html#panel">panel</a> is one query that counts <a href="../reference/glossary.html#swim-day">swim days</a>, not swims.</li>
+      <li>A correction replaces a day's swims with one row inside a <a href="../reference/glossary.html#transaction">transaction</a>.</li>
+      <li>"Today" is decided in code. At 8:38 pm in New York the database's own date was already the next day.</li>
+      <li>"Most recent" means logged last, which is not always the latest date.</li>
+      <li>What the driver hands back before any cast: an id as a string, and a date as a moment.</li>
+    </ul>
+  </div>
+
+  <h2 id="before">Before class</h2>
+  <p>A migrated and seeded database with no swims, which is where <a href="0002-migrate-seed-refuse.html">demonstration 2</a> ends. The dates below belong to the week of the recording, Thursday 24 December 2026. To repeat it on another day, keep the pattern and change the dates: two swims on the Monday of this week, one on the Tuesday, one last week, one earlier this month, and for step 4 tomorrow's date and a date last year.</p>
+
+  <h2 id="steps">Steps</h2>
+  <ol>
+    <li><strong>Log today, then backfill.</strong> The last argument is the date. Without one, the swim is today's.
+      <pre><code>npm run swim -- log ada 2000
+npm run swim -- log ada 1500 2026-12-21
+npm run swim -- log ada 500 2026-12-21
+npm run swim -- log ben 3000 2026-12-22
+npm run swim -- log ada 1800 2026-12-14
+npm run swim -- log ada 2200 2026-12-02</code></pre></li>
+    <li><strong>Read the panel.</strong> Ask the class to predict the four totals first.
+      <pre><code>npm run swim -- panel ada</code></pre></li>
+    <li><strong>Correct Monday, and read the panel again.</strong>
+      <pre><code>npm run swim -- correct ada 2026-12-21 1650
+npm run swim -- panel ada</code></pre></li>
+    <li><strong>Break three rules, and ask the database what day it is.</strong>
+      <pre><code>npm run swim -- log ada 400 2026-12-25
+npm run sql -- "SELECT current_setting('TimeZone') AS zone, CURRENT_DATE::text AS database_today, (now() AT TIME ZONE 'America/New_York')::date::text AS swim_day"
+npm run swim -- log ada 0
+npm run swim -- log ada 2000 2025-12-24</code></pre></li>
+    <li><strong>Delete the most recent swim, then a whole day.</strong> Ask which swim "the most recent" will turn out to be.
+      <pre><code>npm run swim -- delete ada last
+npm run swim -- delete ada 2026-12-02</code></pre></li>
+    <li><strong>Week by week, and the other swimmer.</strong>
+      <pre><code>npm run swim -- weeks ada
+npm run swim -- panel ben</code></pre></li>
+    <li><strong>Read the rows twice.</strong> First as they come, then with casts.
+      <pre><code>npm run sql -- "SELECT id, swimmer_id, swim_date, yards, raw_phrase FROM swims ORDER BY id"
+npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, raw_phrase FROM swims ORDER BY id"</code></pre></li>
+  </ol>
+
+  <h2 id="run">The run</h2>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 at 8:38 pm in New York · steps 1 and 2 · Postgres 18.7 on Neon</p>
+<pre><code><span class="cmd">$ npm run swim -- log ada 2000</span>
+Logged swim 6: 2000 yards on 2026-12-24. Day total 2000.
+<span class="cmd">$ npm run swim -- log ada 1500 2026-12-21</span>
+Logged swim 7: 1500 yards on 2026-12-21. Day total 1500.
+<span class="cmd">$ npm run swim -- log ada 500 2026-12-21</span>
+Logged swim 8: 500 yards on 2026-12-21. Day total 2000.
+<span class="cmd">$ npm run swim -- log ben 3000 2026-12-22</span>
+Logged swim 9: 3000 yards on 2026-12-22. Day total 3000.
+<span class="cmd">$ npm run swim -- log ada 1800 2026-12-14</span>
+Logged swim 10: 1800 yards on 2026-12-14. Day total 1800.
+<span class="cmd">$ npm run swim -- log ada 2200 2026-12-02</span>
+Logged swim 11: 2200 yards on 2026-12-02. Day total 2200.
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        2000 yards
+  week to date     4000 yards over 2 swim days
+  month to date    8000 yards over 4 swim days
+  year to date     8000 yards over 4 swim days</code></pre>
+  </div>
+  <p>Check the panel by hand. The week began on Monday the 21st: 1,500 and 500 that day, and 2,000 today, make 4,000 over two swim days, from three swims. The month adds 1,800 on the 14th and 2,200 on the 2nd: 8,000 over four swim days. Ben's 3,000 is nowhere in it.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 3</p>
+<pre><code><span class="cmd">$ npm run swim -- correct ada 2026-12-21 1650</span>
+2026-12-21 now stands at 1650 yards, replacing 2 earlier swims.
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        2000 yards
+  week to date     3650 yards over 2 swim days
+  month to date    7650 yards over 4 swim days
+  year to date     7650 yards over 4 swim days</code></pre>
+  </div>
+  <p>Monday's two swims became one row of 1,650, so each total fell by 350. The delete and the insert ran in one transaction: no reader could have seen Monday empty.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 at 8:38 pm in New York · step 4 · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run swim -- log ada 400 2026-12-25</span>
+SwimRuleError: 2026-12-25 is in the future. Today is 2026-12-24.
+<span class="cmd">$ npm run sql -- "SELECT current_setting('TimeZone') AS zone, CURRENT_DATE::text AS database_today, (now() AT TIME ZONE 'America/New_York')::date::text AS swim_day"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬───────┬────────────────┬──────────────┐
+│ (index) │ zone  │ database_today │ swim_day     │
+├─────────┼───────┼────────────────┼──────────────┤
+│ 0       │ 'GMT' │ '2026-12-25'   │ '2026-12-24' │
+└─────────┴───────┴────────────────┴──────────────┘</span>
+(1 row)
+<span class="cmd">$ npm run swim -- log ada 0</span>
+SwimRuleError: 0 yards is not a whole number between 1 and 30,000.
+<span class="cmd">$ npm run swim -- log ada 2000 2025-12-24</span>
+SwimRuleError: 2025-12-24 is outside 2026. Only this year's swims can be changed.</code></pre>
+  </div>
+  <p>The three lines that begin <code>SwimRuleError</code> came from the kit's code. The database was never asked. The query in the middle shows why "today" cannot be left to it: its time zone read <code>GMT</code>, and its date was already 25 December while the swimmers' day was still the 24th. <a href="../lessons/0004-the-four-verbs-in-sql.html#today">Lesson 4</a> works through what that would do to a panel.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 5 and 6</p>
+<pre><code><span class="cmd">$ npm run swim -- delete ada last</span>
+Deleted swim 12: 1650 yards on 2026-12-21.
+<span class="cmd">$ npm run swim -- delete ada 2026-12-02</span>
+Deleted 1 swim on 2026-12-02.
+
+<span class="cmd">$ npm run swim -- weeks ada</span>
+  week of 2026-12-14    1800 yards  1 swim day
+  week of 2026-12-07       0 yards  0 swim days
+  week of 2026-11-30       0 yards  0 swim days
+  week of 2026-11-23       0 yards  0 swim days
+  week of 2026-11-16       0 yards  0 swim days
+  week of 2026-11-09       0 yards  0 swim days
+  week of 2026-11-02       0 yards  0 swim days
+  week of 2026-10-26       0 yards  0 swim days
+  week of 2026-10-19       0 yards  0 swim days
+  week of 2026-10-12       0 yards  0 swim days
+  week of 2026-10-05       0 yards  0 swim days
+  week of 2026-09-28       0 yards  0 swim days
+
+<span class="cmd">$ npm run swim -- panel ben</span>
+Ben on 2026-12-24
+  day total           0 yards
+  week to date     3000 yards over 1 swim day
+  month to date    3000 yards over 1 swim day
+  year to date     3000 yards over 1 swim day</code></pre>
+  </div>
+  <p>The swim that was deleted first was swim 12, the corrected Monday, and not today's. It was the one logged last, moments earlier. The list of weeks holds the last twelve <em>completed</em> weeks, most recent first, so the week in progress is not in it: that is the panel's week to date.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 7 · from a machine set to New York time · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run sql -- "SELECT id, swimmer_id, swim_date, yards, raw_phrase FROM swims ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬──────┬────────────┬──────────────────────────┬───────┬──────────────┐
+│ (index) │ id   │ swimmer_id │ swim_date                │ yards │ raw_phrase   │
+├─────────┼──────┼────────────┼──────────────────────────┼───────┼──────────────┤
+│ 0       │ '6'  │ 1          │ 2026-12-24T05:00:00.000Z │ 2000  │ '2000 yards' │
+│ 1       │ '9'  │ 2          │ 2026-12-22T05:00:00.000Z │ 3000  │ '3000 yards' │
+│ 2       │ '10' │ 1          │ 2026-12-14T05:00:00.000Z │ 1800  │ '1800 yards' │
+└─────────┴──────┴────────────┴──────────────────────────┴───────┴──────────────┘</span>
+(3 rows)
+
+<span class="cmd">$ npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, raw_phrase FROM swims ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬────┬────────────┬──────────────┬───────┬──────────────┐
+│ (index) │ id │ swimmer_id │ swim_date    │ yards │ raw_phrase   │
+├─────────┼────┼────────────┼──────────────┼───────┼──────────────┤
+│ 0       │ 6  │ 1          │ '2026-12-24' │ 2000  │ '2000 yards' │
+│ 1       │ 9  │ 2          │ '2026-12-22' │ 3000  │ '3000 yards' │
+│ 2       │ 10 │ 1          │ '2026-12-14' │ 1800  │ '1800 yards' │
+└─────────┴────┴────────────┴──────────────┴───────┴──────────────┘</span>
+(3 rows)</code></pre>
+  </div>
+  <p>In the first table the id is the string <code>'6'</code> and the date is a moment: five in the morning, UTC, which is midnight in New York. node-postgres returned a <code>bigint</code> as a string and built a JavaScript <code>Date</code> from a calendar date, using the time zone of the machine it ran on. In the second, <code>id::int</code> and <code>swim_date::text</code> ask Postgres for plain values, and that is what every query in the kit does. Three rows are left, with the ids 6, 9 and 10. The other numbers went to rows that were replaced or deleted.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">What an agent might do here</p>
+    <p>Asked for "this week's total", a coding agent will reach for <code>CURRENT_DATE</code> or <code>new Date()</code>, and every test it writes will pass, because it runs them in the afternoon. The mistake appears every evening in New York, from seven o'clock in winter and eight in summer, when the date has already changed in UTC. The kit has a test named <q>uses the swimmers time zone for today, not UTC</q> that fixes the clock at 01:30 UTC. Ask for a test like that before you ask for the feature.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Practise on a question of your own</p>
+    <p>The <a href="../tutor.html#queries">queries tutor</a> asks you to write the totals for a case of your own, and then looks for the midnight in it.</p>
+  </div>
+
+  <p class="meta">Recorded on 24 December 2026 against Postgres 18.7 on Neon, from a machine set to New York time. The endpoint name is replaced. The swimmers Ada and Ben are invented.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0002-migrate-seed-refuse.html"><span>Demonstration 2</span>Migrate, seed, and a row refused</a>
+    <a class="next" href="0004-chat-with-tools.html"><span>Demonstration 4</span>A sentence becomes a row</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

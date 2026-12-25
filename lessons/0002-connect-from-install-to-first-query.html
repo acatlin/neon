@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 2: Connect, from install to first query · Neon on Vercel</title>
+<meta name="description" content="Creating a Neon database from the Vercel Marketplace with one command, the environment variables it injects, why there are two connection strings (pooled through PgBouncer for the app, direct for migrations), which driver to use on Vercel&#x27;s Fluid compute, how a small pool and attachDatabasePool fit together, and how to time your first query. With measured timings and an exercise in choosing the right connection for a job.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li class="past"></li><li aria-current="step"></li><li></li><li></li><li></li><li></li>
+  </ol>
+  <p class="eyebrow">Lesson 2 of 6 · about 15 minutes</p>
+  <h1>Connect: from install to first query</h1>
+  <p class="lede">One command creates the database and hands your project its address. It hands over two addresses, in fact, and most connection trouble on serverless comes from using the wrong one for the job.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Create a Neon database from Vercel, <strong>choose the pooled or the direct connection for a given job</strong>, and show which database a command is talking to and how long its first query took.</p>
+  </div>
+
+  <h2 id="ways">Three ways to join Vercel and Neon</h2>
+  <p>Neon's <a href="https://neon.com/docs/guides/vercel-overview">overview</a> lists three. They differ in who sends the bill and who cleans up.</p>
+  <div class="table-wrap">
+    <table>
+      <caption>Vercel and Neon, three ways</caption>
+      <thead><tr><th scope="col"></th><th scope="col">Vercel-Managed</th><th scope="col">Neon-Managed</th><th scope="col">Manual</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Who bills</th><td>Vercel</td><td>Neon</td><td>Neon</td></tr>
+        <tr><th scope="row">Neon account</th><td>Created for you</td><td>Your existing one</td><td>Your existing one</td></tr>
+        <tr><th scope="row">A branch for each preview</th><td>Yes</td><td>Yes</td><td>No</td></tr>
+        <tr><th scope="row">Branch removed when</th><td>The Vercel deployment is deleted</td><td>The Git branch is deleted</td><td>You remove it</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>This module uses the first, the <a href="../reference/glossary.html#integration">Vercel-Managed integration</a>, because it starts from the account you already have. Installing it, in the <a href="https://neon.com/docs/guides/vercel-managed-integration">guide's</a> words, <q>Creates a Neon account + project for you (if you don't already have one)</q> and <q>Injects the required database environment variables (<code>DATABASE_URL</code>, etc.) into your Vercel project</q>. Put the database where the functions are: <q><a href="https://neon.com/docs/guides/vercel-overview">Vercel runs functions in Washington, D.C. (<code>iad1</code>, AWS <code class="nb">us-east-1</code>) by default, which matches the Neon region <code class="nb">aws-us-east-1</code>.</a></q></p>
+
+  <h2 id="install">One command, and what it does</h2>
+  <pre><code>vercel link
+vercel install neon --help
+vercel install neon</code></pre>
+  <p><code>vercel install neon</code> is the short form of <code>vercel integration add neon</code>. Vercel's <a href="https://vercel.com/docs/marketplace-storage">storage page</a> lists what happens: <q>The command installs the integration if it isn't already on your team, provisions the resource, connects it to the currently linked project, and runs <code>vercel env pull</code> to sync credentials into <code>.env.local</code>.</q> Read <code class="nb">--help</code> first, because the options have moved between versions: the web page names the plan option <code class="nb">--billing-plan</code>, and version 62.2.0 of the CLI calls it <code class="nb">--plan</code>.<span class="snref"></span><span class="sidenote">These three commands were not run for this site: they act on a Vercel account. They are quoted from Vercel's documentation and from the built-in help of CLI 62.2.0. <a href="../demos/0001-provision-and-first-query.html">Demonstration 1</a> is where you run them.</span></p>
+  <p>The dashboard does the same through Marketplace, then Neon, then Install. One step there deserves a slow read. When you connect the database to a project, <q><a href="https://neon.com/docs/guides/vercel-managed-integration"><strong>Production</strong> and <strong>Preview</strong> are selected by default. Add <strong>Development</strong> if you also want the variables in that environment.</a></q> And the variables are <a href="../reference/glossary.html#sensitive-variable">sensitive</a> by default, which <q>can't be read back from the Vercel dashboard or CLI</q>. The two settings meet on your laptop: <q><a href="https://neon.com/docs/guides/vercel-oidc"><code>vercel env pull</code> returns <code>[SENSITIVE]</code> instead of the Production and Preview values. Development values aren't sensitive, so pulling Development works.</a></q></p>
+  <p>So real values reach <code>.env.local</code> only when Development is connected, and the two routes differ on that. The dashboard leaves it out. The CLI puts it in: <q><a href="https://vercel.com/docs/cli/integration">If you omit <code class="nb">--environment</code>, the command connects <code>production</code>, <code>preview</code>, and <code>development</code>.</a></q> Know which you did. Nothing in the guide gives Development a database of its own: unless a preview has its own branch, every environment you connect gets <q>the same database variables</q>. So the values you pull for Development are the connected database's own, and a script run on your laptop with them writes the rows production reads. The kit's answer is to stay on its private Postgres for everyday work and to aim single commands at Neon on purpose. A variable set in the shell wins over <code>.env.local</code>.</p>
+
+  <h2 id="strings">Two connection strings, two jobs</h2>
+  <p>The integration sets a family of <a href="../reference/glossary.html#environment-variable">environment variables</a>. Two matter here: <code>DATABASE_URL</code>, described as <q>Pooled connection string (PgBouncer)</q>, and <code>DATABASE_URL_UNPOOLED</code>, the <q>Direct connection string</q>. They lead to the same data by different doors.</p>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 236" role="img" aria-label="Two paths from Vercel to one Neon compute. On the upper path, two function instances each hold a small pool and connect through DATABASE_URL to the pooler, PgBouncer, which shares a limited number of real connections to the compute. On the lower path, the migration script run during the build connects through DATABASE_URL_UNPOOLED straight to the compute, holding one session for as long as it runs.">
+      <rect class="m-fn" x="8" y="14" width="132" height="44" rx="6"/>
+      <text class="t-strong" x="20" y="33">Function instance</text>
+      <text class="t-small" x="20" y="49">a pool of up to 5</text>
+      <rect class="m-fn" x="8" y="68" width="132" height="44" rx="6"/>
+      <text class="t-strong" x="20" y="87">Function instance</text>
+      <text class="t-small" x="20" y="103">its own pool of 5</text>
+      <rect class="m-pooler" x="186" y="30" width="118" height="66" rx="6"/>
+      <text class="t-strong" x="198" y="52">Pooler</text>
+      <text class="t-small" x="198" y="68">PgBouncer,</text>
+      <text class="t-small" x="198" y="83">transaction mode</text>
+      <rect class="m-compute" x="350" y="30" width="122" height="176" rx="6"/>
+      <text class="t-strong" x="362" y="52">Compute</text>
+      <text class="t-small" x="362" y="68">Postgres</text>
+      <text class="t-small" x="362" y="92">max_connections</text>
+      <text class="t-small" x="362" y="107">112 at 0.25 CU</text>
+      <path class="line" d="M140 36H178"/><path class="arrowhead" d="M186 36l-9-5v10z"/>
+      <path class="line" d="M140 90H178"/><path class="arrowhead" d="M186 90l-9-5v10z"/>
+      <text class="t-small" x="143" y="128">DATABASE_URL</text>
+      <path class="line" d="M304 63H342"/><path class="arrowhead" d="M350 63l-9-5v10z"/>
+      <rect class="box" x="8" y="162" width="132" height="44" rx="6"/>
+      <text class="t-strong" x="20" y="181">Migration script</text>
+      <text class="t-small" x="20" y="197">in the build</text>
+      <path class="line-accent" d="M140 184H342"/><path class="arrowhead-accent" d="M350 184l-9-5v10z"/>
+      <text class="t-small" x="150" y="176">DATABASE_URL_UNPOOLED</text>
+      <text class="t-small" x="150" y="202">direct: one whole session</text>
+    </svg>
+    <figcaption>The app takes the upper path, where many clients share few real connections. A migration takes the lower one, because it needs a session of its own from start to finish.</figcaption>
+  </figure>
+
+  <p>The <a href="https://neon.com/docs/connect/connection-pooling">pooling guide</a> gives the rule in two sentences. <q>For most apps, use a pooled connection.</q> <q>Direct connections are typically used for schema migrations, backups, and other work that needs a single continuous session.</q> You can tell them apart by eye: <q>The pooled hostname ends in <code class="nb">-pooler</code>.</q></p>
+  <p>Why two? A Postgres server accepts a limited number of connections: <a href="../reference/glossary.html#max-connections"><code>max_connections</code></a> is 112 on a 0.25 CU compute and 901 at 2 CU. Serverless functions can outnumber that in a busy minute. The <a href="../reference/glossary.html#pgbouncer">pooler</a> stands in front, accepts up to 10,000 clients, and lends each one a real connection only for as long as a transaction lasts: <q>Neon uses PgBouncer in transaction mode (<code>pool_mode=transaction</code>), so a server connection returns to the pool after each transaction completes.</q></p>
+  <p>That lending has a price. Anything that belongs to a session, and so must outlive one transaction, does not work through the pooler. The guide's list includes <code>SET</code>, <code>LISTEN</code> and <code>NOTIFY</code>, SQL-level <code>PREPARE</code>, and session-level advisory locks. Most apps never notice. A migration tool does, which is why the kit's <code>npm run db:migrate</code> reads <code>DATABASE_URL_UNPOOLED</code> and everything else reads <code>DATABASE_URL</code>.</p>
+
+  <h2 id="driver">Which driver, and how many connections</h2>
+  <p>Neon publishes its own <a href="../reference/glossary.html#serverless-driver">serverless driver</a>, which sends a query as one HTTP request, and for years that was the usual advice on serverless. On Vercel's <a href="../reference/glossary.html#fluid-compute">Fluid compute</a>, where one function instance serves many requests, the advice has changed: <q><a href="https://neon.com/docs/guides/vercel-connection-methods">With Vercel Fluid, we recommend you use a standard Postgres TCP connection (for example, with the node-postgres package) and a connection pool.</a></q> Neon's own test found little between the options: <q>pooled TCP, HTTP, and WebSocket queries landed within about 70 ms of each other, so measure your own app before you choose.</q></p>
+  <p>So the kit uses <a href="../reference/glossary.html#node-postgres">node-postgres</a> with a small <a href="../reference/glossary.html#connection-pool">connection pool</a>, made once for each function instance. This is all of it, from <code class="nb">lib/connect.ts</code>:</p>
+  <pre><code>const pool = new Pool({
+  connectionString: withVerifiedTls(url),
+  max: 5,
+  idleTimeoutMillis: 5_000,
+  connectionTimeoutMillis: 10_000,
+});
+pool.on('error', (error) =&gt; console.error('[db] an idle connection was dropped:', error.message));
+attachDatabasePool(pool);</code></pre>
+  <p>Each line answers something in <a href="https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package">Vercel's reference</a>. Where to make the pool: <q>Create your database connection pool outside the request handler. With Fluid compute, concurrent requests on the same Vercel Function instance can reuse connections from that pool. Each new instance creates its own pool.</q> How big: <q>Choose a pool size that keeps the total across all active instances within your database's connection limit.</q> How long to keep an idle connection: <q>try a shorter idle timeout, such as five seconds</q>. And the last line: <q>call <code>attachDatabasePool(pool)</code> immediately after you create the pool. Idle timers stop running while an instance is suspended. <code>attachDatabasePool</code> lets the pool close idle connections before suspension.</q></p>
+  <p>The idle timeout is a trade you can measure. With five seconds, a request that arrived two seconds after the last took 48 milliseconds, and one that arrived after eight seconds took 385, because the pool had closed its connection and had to open another. A longer timeout makes more requests fast. It also leaves more connections open, on every instance, counted against the limit above. And traffic that keeps connecting keeps the database awake: Neon's notes on a compute that will not <a href="../reference/glossary.html#scale-to-zero">scale to zero</a> begin with connections, since <q><a href="https://neon.com/docs/manage/computes">Each connection resets the scale to zero timer.</a></q></p>
+  <p><code>withVerifiedTls</code> is there for one reason. Neon's strings end <code>sslmode=require</code>, and current node-postgres prints a long warning about that word. Neon's <a href="https://neon.com/docs/guides/node">Node.js guide</a> gives the cure: <q>Change it to <code class="nb">sslmode=verify-full</code> in your env file to keep the same behavior without the warning.</q> On Vercel the integration owns the variable, so the kit makes the change in code. <a href="../reference/glossary.html#tls">Verify-full</a> means the connection is encrypted and the server has proved it is the one named.</p>
+
+  <h2 id="which">Know which database you are talking to</h2>
+  <p>With two strings, several branches and a private Postgres on your laptop, the commonest mistake is running the right command against the wrong database. The kit's database commands (<code>db:migrate</code>, <code>db:seed</code>, <code>db:ping</code> and <code>sql</code>) therefore print their target before they do anything, and never print the <a href="../reference/glossary.html#connection-string">connection string</a>, which holds the password. This is <code>npm run db:ping</code> against a database that was awake:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · over the public internet, not from Vercel · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run db:ping</span>
+Target: ep-example-123456 (pooled connection)
+  database neondb, PostgreSQL 18.7 (70668ff2)
+  node-postgres over TCP     first query   502 ms, then 46, 46, 75, 45 ms
+  Neon driver over HTTP      first query   257 ms, then 191, 52, 47, 74 ms</code></pre>
+  </div>
+  <p>The first query pays for the connection: about half a second here, and a little over half a second more when the database had to wake, as lesson 1 measured. After that a query took about 45 milliseconds, with the public internet between the machine and the database. From a function in the same region as the database the path is far shorter, so measure it there too: the deployed app's <code class="nb">/api/health</code> returns the endpoint, whether it is pooled, the Postgres version, the migrations applied and the milliseconds one query took.</p>
+  <p>Printing the target is one guard, and there is a second. The two strings are two doors into one database, and a migration goes through the direct one. Aim a command at a branch by setting <code>DATABASE_URL</code> alone, and <code>DATABASE_URL_UNPOOLED</code> still names whatever <code class="nb">.env.local</code> holds, which is usually production. So the kit refuses to migrate when the two name different databases. <a href="0006-branches-limits-and-recovery.html#preview">Lesson 6</a> shows the refusal.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>You have written <code>engine = create_engine(url)</code> once at the top of a notebook and then run query after query through it. That engine is a connection pool: it opens a few connections, lends one to each query and takes it back. The kit's pool is the same idea. The analogy breaks at lifetime and number. A notebook is one process that lives for hours. A function instance is one of many, each with its own pool, and it is frozen between requests, so five connections each is a ceiling you multiply, and idle ones must be given back quickly.</p>
+  </div>
+
+  <div class="reveal" id="l2-doors" data-min-chars="140">
+    <p class="reveal-title">Your turn: which door?</p>
+    <p>An invented case. A bakery takes orders through a small app on Vercel, with a Neon database installed from the Marketplace. Three pieces of code need a connection:</p>
+    <ol>
+      <li>The route handler that saves an order when a customer presses Send.</li>
+      <li>A script, run by hand before each release, that adds a column and first runs <code>SET lock_timeout = '5s'</code>.</li>
+      <li>A small worker that waits for new orders with <code>LISTEN new_order</code> and prints a ticket.</li>
+    </ol>
+    <p>Separately, a new teammate runs <code>vercel env pull</code> and finds <code>DATABASE_URL="[SENSITIVE]"</code> in <code>.env.local</code>.</p>
+    <p>Say which variable each of the three should use, and why. Then explain the teammate's file and what they should do.</p>
+    <label for="l2-answer">Your three choices and your explanation</label>
+    <textarea id="l2-answer" rows="7"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>1. Pooled, <code>DATABASE_URL</code>.</strong> Many customers, short transactions: this is what the pooler is for.</p>
+      <p><strong>2. Direct, <code>DATABASE_URL_UNPOOLED</code>.</strong> A plain <code>SET</code> belongs to a session, and through the pooler the next statement may run on a different real connection. Schema changes are the guide's first example of work for a direct connection. Inside one transaction, <code>SET LOCAL</code> would also do.</p>
+      <p><strong>3. Direct.</strong> <code>LISTEN</code> needs one connection that stays open and stays the same one. The pooler lends connections a transaction at a time, so the worker would never hear anything.</p>
+      <p><strong>The file.</strong> The variables are stored as sensitive, and pulling Production or Preview values returns the placeholder. Nothing is broken. If the team connects the Development environment to the database, pulling Development gives real values. They should first agree what those values point at, because by default it is the data customers are ordering against.</p>
+      <p>Judge yours on two counts. Did you choose by what the code needs, a session or only a transaction, and not by how important it is? And did you treat the placeholder as a setting working as designed?</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 10 minutes</p>
+    <p><a href="https://neon.com/docs/connect/connection-pooling">Neon, <cite>Connection pooling</cite></a>. How the pooler lends connections, the table of connection limits by compute size, and the full list of what transaction mode cannot do.</p>
+    <p>Bear in mind who is speaking. Neon is describing its own pooler and recommends it. The limits in its table are settings Neon can change, and they depend on your compute size: check yours with <code>SHOW max_connections</code>, which answered 450 on the database used for this module.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Give the <a href="../tutor.html#connecting">AI tutor</a> a list of the jobs in an app you know that open a database connection, and have it question you about which door each should use. The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the commands are on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Six questions, from memory. The last two reach back to lesson 1.</p>
+    <script type="application/json">
+{
+  "id": "lesson-2",
+  "questions": [
+    {
+      "id": "l2-q1",
+      "prompt": "Which job should use DATABASE_URL_UNPOOLED, the direct connection?",
+      "options": ["Saving a swim from a route handler", "Reading the panel for the home page", "Looking up a swimmer by their code", "Running a migration script during the build"],
+      "answer": 3,
+      "why": "Neon's guide says direct connections are for schema migrations, backups and other work that needs a single continuous session. The other three are short transactions from the app, which is what the pooled connection is for."
+    },
+    {
+      "id": "l2-q2",
+      "prompt": "How can you tell a pooled connection string from a direct one by looking at it?",
+      "options": ["Its password is twice as long", "Its host name ends in -pooler", "It uses port 443, not 5432", "It leaves the database name out"],
+      "answer": 1,
+      "why": "The pooling guide says the pooled hostname ends in -pooler. Both strings name the same database, role and password. The kit's database commands print which kind they are using before they do anything."
+    },
+    {
+      "id": "l2-q3",
+      "prompt": "You run vercel env pull and .env.local says DATABASE_URL=\"[SENSITIVE]\". What has happened?",
+      "options": ["The database was deleted from Vercel", "Your Vercel login has just expired", "You pulled a sensitive variable's value", "The integration was never fully installed"],
+      "answer": 2,
+      "why": "The integration stores its variables as sensitive by default, and those cannot be read back. Pulling Production or Preview returns the placeholder. Development values are not sensitive, so pulling Development works once that environment is connected."
+    },
+    {
+      "id": "l2-q4",
+      "prompt": "Why does the kit call attachDatabasePool(pool) straight after creating the pool?",
+      "options": ["So idle connections close before it suspends", "So every query is retried three times", "So the pool grows when traffic rises", "So Neon wakes before the first request"],
+      "answer": 0,
+      "why": "Vercel's reference says idle timers stop running while an instance is suspended, and that attachDatabasePool lets the pool close idle connections before suspension. Without it a frozen instance can sit on connections it is not using."
+    },
+    {
+      "id": "l2-q5",
+      "prompt": "From lesson 1: on the Free plan, when does a Neon compute scale to zero?",
+      "options": ["After five minutes with no activity", "After one hour with no activity", "At midnight in the project's region", "When the monthly budget runs out"],
+      "answer": 0,
+      "why": "Neon's page says an inactive database scales to zero after 5 minutes, and that on the Free plan the setting is fixed. It is also why a monitor that queries the database every few minutes is expensive: each connection resets that timer."
+    },
+    {
+      "id": "l2-q6",
+      "prompt": "From lesson 1: which Free plan limit resets every month?",
+      "options": ["The 1 GB of storage", "The 100 projects you get", "The 100 CU-hours of compute", "The 10 branches per project"],
+      "answer": 2,
+      "why": "Compute hours and network transfer reset each month. Storage, the number of branches and the number of projects do not: you get them back only by deleting something."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what does vercel install neon do, which variable is the pooled connection, what can the pooler not do, and why is the pool made outside the request handler?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The bakery is invented. The Vercel commands were not run for this site. The timings were measured once, over the public internet, and are not a benchmark.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0001-why-postgres-and-what-neon-gives-you.html"><span>Lesson 1</span>From one JSON file to Postgres</a>
+    <a class="next" href="0003-schema-and-migrations.html"><span>Lesson 3</span>A schema that refuses bad rows</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

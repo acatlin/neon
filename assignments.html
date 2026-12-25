@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assignment: pool length · Neon on Vercel</title>
+<meta name="description" content="The one assignment of the module, about 90 minutes. A customer asks the swim log to understand lengths as well as yards. You add a column with a migration that existing rows survive, extend the tool contract, write three tests, apply the migration to a database branch before production, and write a note to the customer. With the request, the five parts, the rules and the rubric.">
+<link rel="stylesheet" href="assets/css/course.css">
+<script src="assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="setup.html">Setup</a></li>
+        <li><a href="index.html#lessons">Lessons</a></li>
+        <li><a href="index.html#demos">Demos</a></li>
+        <li><a href="assignments.html" aria-current="true">Assignment</a></li>
+        <li><a href="tutor.html">AI tutor</a></li>
+        <li><a href="reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="reference/glossary.html">Glossary</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Assignment · about 90 minutes · 100 marks</p>
+  <h1>One assignment: pool length</h1>
+  <p class="lede">The customer has a new request, and the kit refuses it. You change the schema of a database that already holds rows, let the chatbot's tools accept a new unit, try the change on a branch before production sees it, and tell the customer what you did.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Change a live schema without losing a row: a <a href="reference/glossary.html#migration">migration</a> that existing data survives, tried on a <a href="reference/glossary.html#branch">branch</a> first, with tests that prove the rule and a note a customer can read.</p>
+  </div>
+
+  <h2 id="request">The request</h2>
+  <blockquote>
+    <p><strong>From:</strong> Ada · <strong>Subject:</strong> Lengths</p>
+    <p>Ben counts lengths, not yards. Ben swims in a 50-yard pool and I swim in a 25-yard pool. When either of us says "80 lengths", the log should hold the right number of yards.</p>
+  </blockquote>
+  <p>Today the kit refuses, and it refuses in the right place. The model asked for a unit that the <a href="reference/glossary.html#tool">tool</a> does not allow, the code said so, and the model passed the message on:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the kit as shipped, on its own Postgres · the scripted stand-in answered</p>
+<pre><code><span class="cmd">$ npm run chat -- 1111 "I swam 80 lengths today"</span>
+Ada &gt; I swam 80 lengths today
+  tool log_swim {"date":"2026-12-24","amount":80,"unit":"lengths","raw_phrase":"80 lengths"}  -&gt; error
+swimbot (scripted) &gt; I could not do that: unit must be one of: yards, meters.</code></pre>
+  </div>
+  <p>When you have finished, the same command logs 2,000 yards for Ada, and it logs 4,000 yards for a swimmer whose pool is 50 yards long.</p>
+
+  <h2 id="kit">The kit</h2>
+  <p><a class="button" href="downloads/swimstore-kit.zip" download>Download the kit (swimstore-kit.zip)</a></p>
+  <p>It is the same kit as on the <a href="setup.html">setup page</a>. The full brief is in <code>assignments/a1-pool-length/README.md</code>, with three hints at the end of it, and the rubric is beside it in <code>RUBRIC.md</code>.</p>
+
+  <h2 id="a1">Assignment 1: pool length</h2>
+  <p><strong>About 90 minutes.</strong> Read first: lessons <a href="lessons/0003-schema-and-migrations.html">3</a>, <a href="lessons/0005-the-chatbot-calls-tools.html">5</a> and <a href="lessons/0006-branches-limits-and-recovery.html">6</a>. Watch: demonstrations <a href="demos/0002-migrate-seed-refuse.html">2</a>, <a href="demos/0004-chat-with-tools.html">4</a> and <a href="demos/0005-break-it-and-get-it-back.html">5</a>.</p>
+  <ol>
+    <li><strong>A migration.</strong> Add <code class="nb">migrations/0003_pool_length.sql</code>. It gives every swimmer a pool length in yards. Existing swimmers must end up with 25. A pool length of zero, or of a mile, must be impossible to store. Do not edit <code>0001</code> or <code>0002</code>: they have already run on other databases.</li>
+    <li><strong>The conversion.</strong> Add <code>lengths</code> to the units the tools accept. Yards are the number of lengths multiplied by the pool length of <strong>the swimmer who is talking</strong>, read from the database. The model is never asked how long the pool is. The swimmer's own words still go in <code>raw_phrase</code>.</li>
+    <li><strong>Tests.</strong> Add at least three tests that pass with <code>npm test</code>: the default pool, a pool of another length, and a pool length the table refuses.</li>
+    <li><strong>A branch first.</strong> Apply your migration to a database branch before production sees it, and keep the evidence. Paste into <code>assignments/a1-pool-length/EVIDENCE.md</code> the output of
+      <pre><code>npm run sql -- "SELECT name FROM schema_migrations ORDER BY name"</code></pre>
+      run once against the branch (three rows) and once against production (two rows). Each output begins with the endpoint it ran against, which is how a reader can tell them apart. <a href="lessons/0006-branches-limits-and-recovery.html#preview">Lesson 6</a> shows two ways to get a branch: push a Git branch and let the integration create <code class="nb">preview/</code> and its name, or create one with the Neon CLI. To aim a command at the branch, set both <code>DATABASE_URL</code> and <code>DATABASE_URL_UNPOOLED</code> to its connection string for that one command. The kit refuses to migrate when the two name different databases.</li>
+    <li><strong>A note to the customer.</strong> In <code>assignments/a1-pool-length/NOTE.md</code>, five to eight sentences in plain words: what changed, how they set Ben's pool to 50 yards, what could go wrong, and how you would undo the change if it did.</li>
+  </ol>
+  <p><strong>Hand in:</strong> a pull request, or a zip of the changed files, with <code>EVIDENCE.md</code> and <code>NOTE.md</code> in it.</p>
+
+  <div class="callout warn">
+    <p class="callout-title">Three rules</p>
+    <ul>
+      <li><strong><code>npm run check</code> must pass.</strong> It is the same gate as on the setup page: types, tests and a build.</li>
+      <li><strong>The pool length belongs to the swimmer and lives in the table.</strong> It is not a tool argument, not an environment variable, and not a constant in the code.</li>
+      <li><strong>Use your coding agent if you like.</strong> You are marked on what you hand in and on whether you can explain it, so read every line it writes.</li>
+    </ul>
+  </div>
+
+  <div class="table-wrap">
+    <table id="rubric-a1">
+      <caption>How the assignment is marked: 100 marks</caption>
+      <thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Full marks when</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Migration</th><td>25</td><td>A new file <code>0003_pool_length.sql</code> adds the column; existing swimmers get 25; a CHECK refuses nonsense lengths; <code>0001</code> and <code>0002</code> are unchanged; running <code>npm run db:migrate</code> twice applies it once.</td></tr>
+        <tr><th scope="row">Conversion</th><td>25</td><td><code>lengths</code> is in the tool contract; yards come from the talking swimmer's stored pool length; no tool argument, environment variable or constant carries the pool length; <code>raw_phrase</code> keeps the swimmer's words.</td></tr>
+        <tr><th scope="row">Tests</th><td>20</td><td>At least three new tests pass with <code>npm test</code>: the default pool, another pool length, and a length the table refuses. <code>npm run check</code> passes.</td></tr>
+        <tr><th scope="row">Branch first</th><td>20</td><td><code>EVIDENCE.md</code> shows the migration list on a branch (three rows) and on production (two rows), with different endpoints, in that order. Two local folders instead of a branch: at most 10.</td></tr>
+        <tr><th scope="row">Note to the customer</th><td>10</td><td><code>NOTE.md</code> says in plain words what changed, how to set a pool length, one thing that could go wrong, and how to undo it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="no-account">No Neon account yet?</h2>
+  <p>Do parts 1, 2, 3 and 5 on the kit's private Postgres: they need no account. For part 4, use two local databases, <code class="nb">pglite:.data/branch</code> and <code class="nb">pglite:.data/production</code>, and say so in the evidence file. That earns at most half of the marks for the part, because a local folder is not a branch: it does not start with production's rows.</p>
+
+  <h2 id="agent">If a coding agent writes it</h2>
+  <p>Give the agent the brief and the three rules, and nothing that can reach production: it needs the private Postgres and the tests, not your connection strings. Then read what it wrote against this list before you believe the green tick.</p>
+  <ul>
+    <li><strong>Did it edit an old migration?</strong> Adding the column to <code>0001</code> makes every test pass on a new database and does nothing to a database that already ran <code>0001</code>.</li>
+    <li><strong>Where does the number come from?</strong> Search what it wrote for <code>25</code> and <code>50</code>. Either one in the code, in a tool definition or in the instructions to the model is a constant doing the table's job.</li>
+    <li><strong>Did a tool gain an argument?</strong> If the model can say how long the pool is, the model can get it wrong, and so can anyone who writes a persuasive sentence.</li>
+    <li><strong>Do the tests reach the database?</strong> A test that only calls a conversion function does not show that the table refuses a pool of zero.</li>
+    <li><strong>What did it run, and where?</strong> Ask for the commands and their first lines of output. "Applied the migration" is a claim. An endpoint name is evidence.</li>
+  </ul>
+
+  <h2 id="check">Before you hand in</h2>
+  <ol>
+    <li><code>npm run check</code> passes.</li>
+    <li><code>npm run db:migrate</code>, run twice on a fresh database, applies three files the first time and none the second.</li>
+    <li><code>npm run chat -- 1111 "I swam 80 lengths today"</code> logs 2,000 yards, and the stored row keeps <code>80 lengths</code> as the swimmer's phrase.</li>
+    <li>The same sentence from a swimmer whose pool is 50 yards logs 4,000.</li>
+    <li><code>EVIDENCE.md</code> has two outputs with two different first lines, and <code>NOTE.md</code> would make sense to someone who has never seen SQL.</li>
+  </ol>
+
+  <div class="callout ask">
+    <p class="callout-title">Stuck?</p>
+    <p>The <a href="tutor.html#schema">schema tutor</a> will question your migration without writing it for you, and the <a href="tutor.html#branches">branches tutor</a> will ask how you know which database you just changed. Neither will give you the answer to this assignment.</p>
+  </div>
+
+  <p class="meta">The request is invented, and so are Ada and Ben. The refusal was recorded on 24 December 2026 with the kit as shipped.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="lessons/0006-branches-limits-and-recovery.html"><span>Lesson 6</span>Branches, limits and getting data back</a>
+    <a class="next" href="tutor.html"><span>Practice</span>AI tutor</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

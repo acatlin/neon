@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon on Vercel: a Postgres backend for a chatbot</title>
+<meta name="description" content="A short module for graduate students who build for customers with coding agents. Six lessons, five recorded demonstrations, one assignment and a downloadable kit take a swim-log chatbot from one JSON file to a Postgres database on Neon, connected through Vercel, with migrations, tools the model may call, preview branches and a way to get data back.">
+<link rel="stylesheet" href="assets/css/course.css">
+<script src="assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="setup.html">Setup</a></li>
+        <li><a href="index.html#lessons">Lessons</a></li>
+        <li><a href="index.html#demos">Demos</a></li>
+        <li><a href="assignments.html">Assignment</a></li>
+        <li><a href="tutor.html">AI tutor</a></li>
+        <li><a href="reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="reference/glossary.html">Glossary</a></li>
+        <li><a href="resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose wide">
+  <div class="hero">
+    <p class="eyebrow">A short module for graduate students who build with coding agents</p>
+    <h1>A Postgres backend for a chatbot, on Neon and Vercel</h1>
+    <p class="lede">swimbot is a chatbot that keeps a swim log for two training partners. Today its data is one JSON file. This module moves it into Postgres: a database that refuses a wrong row, answers a new question with a query, and lets you try a change on a copy first.</p>
+  </div>
+
+  <p>You already deploy to Vercel. Here you add a database to that picture: a <a href="reference/glossary.html#neon">Neon</a> <a href="reference/glossary.html#project">project</a> created from Vercel's Marketplace, a <a href="reference/glossary.html#schema">schema</a> kept as numbered <a href="reference/glossary.html#migration">migration</a> files, four verbs written as SQL, and four <a href="reference/glossary.html#tool">tools</a> through which a model may ask for them. A coding agent can write most of this for you. You still have to say what the data must never do, and check that the agent kept to it.</p>
+
+  <blockquote>
+    <p>The model asks. Your code writes. The table refuses what is wrong. A branch lets you try it first.</p>
+  </blockquote>
+
+  <p>Everything runs on your own machine before you have an account anywhere. The <a href="downloads/swimstore-kit.zip">starter kit</a> carries a private Postgres (<a href="reference/glossary.html#pglite">PGlite</a>) and a <a href="reference/glossary.html#scripted-model">scripted stand-in</a> for the model, so every command in the lessons works in class, on a train, and in a test.</p>
+
+  <p><a class="button" href="setup.html">Start with setup</a> <a class="button secondary" href="lessons/0001-why-postgres-and-what-neon-gives-you.html">Read lesson 1</a></p>
+
+  <h2 id="plan">How the module runs</h2>
+  <ol class="path wide">
+    <li><strong>Before class · about 45 minutes</strong>Work through the <a href="setup.html">setup page</a>: Node.js 24, the kit, and <code>npm run check</code> passing. Then read <a href="lessons/0001-why-postgres-and-what-neon-gives-you.html">lesson 1</a>.</li>
+    <li><strong>In class · 60 minutes</strong>Why Postgres, connecting, the schema, the four verbs, tools, and branches. Demonstrations 2 to 5 run live: a migration and a refused row, the four verbs, a sentence that becomes a row, and a deleted table that comes back.</li>
+    <li><strong>Lab · 30 minutes</strong><a href="demos/0001-provision-and-first-query.html">Demonstration 1</a> on your own Vercel account, then the start of the <a href="assignments.html#a1">assignment</a> with help on hand.</li>
+    <li><strong>After class</strong>One <a href="assignments.html">assignment</a> of about 90 minutes. Read lessons 2 to 6 as you reach each step.</li>
+    <li><strong>At any time</strong>The <a href="tutor.html">AI tutor</a> prompts for practice on a concept, and the <a href="reference/cheat-sheet.html">cheat sheet</a> for every command.</li>
+  </ol>
+
+  <h2 id="lessons">Six lessons</h2>
+  <p>Each takes about fifteen minutes and leaves you able to do one thing you could not do before. Each ends with a short quiz. Answering from memory is what makes it stay.</p>
+  <ol class="cards wide">
+    <li class="card" data-quiz-id="lesson-1">
+      <h3><a href="lessons/0001-why-postgres-and-what-neon-gives-you.html">1. From one JSON file to Postgres</a></h3>
+      <p>Say when a file stops being enough, and what a free Neon database gives you and withholds.</p>
+      <p class="meta">Why, and what you get <span class="done-badge"></span></p>
+    </li>
+    <li class="card" data-quiz-id="lesson-2">
+      <h3><a href="lessons/0002-connect-from-install-to-first-query.html">2. Connect: from install to first query</a></h3>
+      <p>Create the database from Vercel, choose the right connection string for each job, and time the first query.</p>
+      <p class="meta">Connecting <span class="done-badge"></span></p>
+    </li>
+    <li class="card" data-quiz-id="lesson-3">
+      <h3><a href="lessons/0003-schema-and-migrations.html">3. A schema that refuses bad rows</a></h3>
+      <p>Write the rules into the table, and change a live table with numbered migrations that run once.</p>
+      <p class="meta">Schema and migrations <span class="done-badge"></span></p>
+    </li>
+    <li class="card" data-quiz-id="lesson-4">
+      <h3><a href="lessons/0004-the-four-verbs-in-sql.html">4. Four verbs and a panel, in SQL</a></h3>
+      <p>Log, correct, delete and query with parameters, one transaction, and a retry that changes nothing.</p>
+      <p class="meta">Queries <span class="done-badge"></span></p>
+    </li>
+    <li class="card" data-quiz-id="lesson-5">
+      <h3><a href="lessons/0005-the-chatbot-calls-tools.html">5. The model asks, your code writes</a></h3>
+      <p>Give a model four tools instead of a database, and name the three things it must never decide.</p>
+      <p class="meta">Tools <span class="done-badge"></span></p>
+    </li>
+    <li class="card" data-quiz-id="lesson-6">
+      <h3><a href="lessons/0006-branches-limits-and-recovery.html">6. Branches, limits and getting data back</a></h3>
+      <p>Give each preview its own copy of the data, stay inside the Free plan, and recover from a bad delete.</p>
+      <p class="meta">Branches and recovery <span class="done-badge"></span></p>
+    </li>
+  </ol>
+
+  <h2 id="demos">Five demonstrations</h2>
+  <p>Each page gives the steps to repeat and a transcript of what happened. The transcripts were recorded on 24 December 2026, most of them against a real Neon database running Postgres 18.7 and the rest, where the label says so, on the kit's own Postgres. Every line is as it was printed, with two exceptions: the banner lines that npm prints before each script are left out, and the name of the Neon endpoint is replaced by <code class="nb">ep-example-123456</code>. Steps that need your own Vercel or Neon account were not run for this site: they are quoted from the documentation and marked where they appear.</p>
+  <ol class="cards wide">
+    <li class="card">
+      <h3><a href="demos/0001-provision-and-first-query.html">1. Provision, pull, ping</a></h3>
+      <p>A database from the Marketplace, its variables on your machine, and the first query timed cold and warm.</p>
+      <p class="meta">Lab · 12 minutes</p>
+    </li>
+    <li class="card">
+      <h3><a href="demos/0002-migrate-seed-refuse.html">2. Migrate, seed, and a row refused</a></h3>
+      <p>Two migrations build the tables, a second run does nothing, and five bad rows are turned away, each with an error code.</p>
+      <p class="meta">In class · 6 minutes</p>
+    </li>
+    <li class="card">
+      <h3><a href="demos/0003-four-verbs-from-the-terminal.html">3. The four verbs from the terminal</a></h3>
+      <p>Log, backfill, correct and delete, with the panel after each, at an hour when the database's date is already tomorrow.</p>
+      <p class="meta">In class · 8 minutes</p>
+    </li>
+    <li class="card">
+      <h3><a href="demos/0004-chat-with-tools.html">4. A sentence becomes a row</a></h3>
+      <p>The model picks a tool, the code runs the SQL, and the same message sent twice is stored once.</p>
+      <p class="meta">In class · 8 minutes</p>
+    </li>
+    <li class="card">
+      <h3><a href="demos/0005-break-it-and-get-it-back.html">5. Break it, and get it back</a></h3>
+      <p>An export, a <code>DELETE</code> with no <code>WHERE</code>, and two ways home: a restore, and the export.</p>
+      <p class="meta">In class · 8 minutes</p>
+    </li>
+  </ol>
+
+  <h2 id="practice">Then do it</h2>
+  <ul class="cards wide">
+    <li class="card">
+      <h3><a href="assignments.html">One assignment: pool length</a></h3>
+      <p>A swimmer counts lengths, not yards, and the two swimmers use pools of different sizes. You add a column, a unit and the tests, and you try the migration on a branch first.</p>
+      <p class="meta">About 90 minutes</p>
+    </li>
+    <li class="card">
+      <h3><a href="tutor.html">An AI tutor for each concept</a></h3>
+      <p>Six prompts that turn an AI assistant into a coach that asks before it tells, one for each lesson.</p>
+      <p class="meta">About 20 minutes a session</p>
+    </li>
+    <li class="card">
+      <h3><a href="reference/cheat-sheet.html">Cheat sheet</a></h3>
+      <p>Every command by stage, the two connection strings, the SQL patterns and the limits of the Free plan.</p>
+      <p class="meta">Reference</p>
+    </li>
+    <li class="card">
+      <h3><a href="reference/glossary.html">Glossary</a></h3>
+      <p>Fifty terms, each with one meaning and its source.</p>
+      <p class="meta">Reference</p>
+    </li>
+    <li class="card">
+      <h3><a href="resources.html">Resources</a></h3>
+      <p>The documentation behind the module, each with a reason to open it.</p>
+      <p class="meta">Annotated list</p>
+    </li>
+  </ul>
+
+  <div class="callout ds">
+    <p class="callout-title">If you have used SQL for years</p>
+    <p>Then lessons 3 and 4 will go quickly, and the analysis queries will feel like home. What may be new is the other direction. You are used to reading a database that someone else keeps correct. Here you are the one who keeps it correct, for a writer that is a language model: it will send a date in the future, the same message twice, and a number as a word. The lessons are about where each of those is stopped.</p>
+  </div>
+
+  <p class="meta">Vercel basics (projects, deployments, environment variables) are assumed. Sources were read on 24 December 2026, and each lesson says what was run and what was only read.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a class="next" href="setup.html"><span>Start</span>Set up the kit and check it runs</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 5: The model asks, your code writes · Neon on Vercel</title>
+<meta name="description" content="How a sentence becomes a row without the model ever touching the database: tool use as a contract, a strict tool definition, what to leave out of a tool&#x27;s arguments (the swimmer, the arithmetic, the SQL), validating arguments as untrusted input, returning broken rules to the model and throwing broken databases, an idempotency key that survives retries, and choosing a model. With recorded turns and an exercise on a league&#x27;s results bot.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li class="past"></li><li class="past"></li><li class="past"></li><li class="past"></li><li aria-current="step"></li><li></li>
+  </ol>
+  <p class="eyebrow">Lesson 5 of 6 · about 16 minutes</p>
+  <h1>The model asks, your code writes</h1>
+  <p class="lede">A swimmer types a sentence and a row appears in Postgres. In between is a language model, and the whole design question is how much it is allowed to do. The answer here is: choose a verb, report what was said, and nothing else.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Draw the line between what a model may decide and what code must decide, and <strong>define a tool that cannot write another person's row, do its own arithmetic, or log the same swim twice</strong>.</p>
+  </div>
+
+  <h2 id="contract">A sentence becomes a row</h2>
+  <p>Here is one turn, recorded from the kit's command line. The first argument is Ada's code, and the last is an id for the message.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · the scripted stand-in answered, not Claude · Ada had already logged 2,000 yards that day</p>
+<pre><code><span class="cmd">$ npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</span>
+Ada &gt; I swam 1,500 meters today
+  tool log_swim {"date":"2026-12-24","amount":1500,"unit":"meters","raw_phrase":"1,500 meters"}
+swimbot (scripted) &gt; Logged 1,640 yards on 2026-12-24. Day total: 3,640 yards.</code></pre>
+  </div>
+  <p>The middle line is the model's whole contribution to the database: the name of a <a href="../reference/glossary.html#tool">tool</a> and four arguments. It did not write SQL, and it did not convert metres to yards. Anthropic's documentation describes the arrangement as a contract: <q><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works">The model never runs anything on its own. It emits a structured request, your code (or Anthropic's servers) runs the operation, and the result flows back into the conversation.</a></q> And the other way round: <q>Claude never receives your implementation; it only receives the schema you provided and the result you returned.</q></p>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 244" role="img" aria-label="One turn of conversation as six messages between three parties: the model, your code and Postgres. One: your code sends the model the sentence, the tool definitions and today's date. Two: the model answers with a tool call, log_swim. Three: your code sends Postgres an INSERT of 1,640 yards. Four: Postgres returns the row or a refusal. Five: your code sends the model the tool result. Six: the model replies in words. The model and Postgres never exchange a message.">
+      <rect class="box" x="18" y="6" width="110" height="34" rx="6"/>
+      <text class="t-strong" x="52" y="28">Model</text>
+      <rect class="m-fn" x="185" y="6" width="110" height="34" rx="6"/>
+      <text class="t-strong" x="208" y="28">Your code</text>
+      <rect class="m-compute" x="352" y="6" width="110" height="34" rx="6"/>
+      <text class="t-strong" x="379" y="28">Postgres</text>
+      <path class="line dashed" d="M73 40V238"/>
+      <path class="line dashed" d="M240 40V238"/>
+      <path class="line dashed" d="M407 40V238"/>
+      <text class="t-small" x="84" y="60">1. sentence, tools, today</text>
+      <path class="line" d="M240 66H82"/><path class="arrowhead" d="M73 66l9-5v10z"/>
+      <text class="t-small" x="84" y="92">2. tool call: log_swim</text>
+      <path class="line-accent" d="M73 98H231"/><path class="arrowhead-accent" d="M240 98l-9-5v10z"/>
+      <text class="t-small" x="251" y="124">3. INSERT, 1,640 yards</text>
+      <path class="line" d="M240 130H398"/><path class="arrowhead" d="M407 130l-9-5v10z"/>
+      <text class="t-small" x="251" y="156">4. the row, or a refusal</text>
+      <path class="line" d="M407 162H249"/><path class="arrowhead" d="M240 162l9-5v10z"/>
+      <text class="t-small" x="84" y="188">5. tool result</text>
+      <path class="line" d="M240 194H82"/><path class="arrowhead" d="M73 194l9-5v10z"/>
+      <text class="t-small" x="84" y="220">6. a reply in words</text>
+      <path class="line" d="M73 226H231"/><path class="arrowhead" d="M240 226l-9-5v10z"/>
+    </svg>
+    <figcaption>No arrow joins the model to Postgres. Between steps 2 and 3 your code converts the unit, checks the rules, and adds the two things the model was never given: who the swimmer is, and the key that makes a retry harmless.</figcaption>
+  </figure>
+
+  <p>The recording used the kit's <a href="../reference/glossary.html#scripted-model">scripted stand-in</a>, a small program that recognises a few phrasings and produces the same kind of tool call. The loop around it is the one that runs with Claude. No request to Claude was made for this site, so everything below about the model's side comes from Anthropic's documentation, and everything about the code's side was run.</p>
+
+  <h2 id="tool">A tool is a contract, and what it leaves out is the design</h2>
+  <p>This is the tool the model called, from <code class="nb">lib/tools.ts</code>:</p>
+  <pre><code>const DATE = { type: 'string', description: 'A calendar date written as YYYY-MM-DD.' } as const;
+const DISTANCE = {
+  amount: { type: 'number', description: 'The distance in the unit below. Do not convert between units.' },
+  unit: { type: 'string', enum: ['yards', 'meters'] },
+  raw_phrase: {
+    type: 'string',
+    description: "The swimmer's own words for the distance, for example \"2,000 yards\" or \"a mile\".",
+  },
+} as const;
+
+// The first of the four entries in TOOLS:
+{
+  name: 'log_swim',
+  description:
+    'Record one new swim for the swimmer who is talking. Call it as soon as they say how far they swam. Do not use it to fix an earlier entry: that is correct_day.',
+  strict: true,
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['date', 'amount', 'unit', 'raw_phrase'],
+    properties: { date: DATE, ...DISTANCE },
+  },
+}</code></pre>
+  <p>Three parts are there. The <strong>description</strong> says when to call the tool and when not to, because the model has nothing else to go on: <q><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools">Provide extremely detailed descriptions. This is by far the most important factor in tool performance.</a></q> The <strong>schema</strong> closes the list of units. And <strong><code>strict: true</code></strong> holds the model to the schema: <q><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use">Setting <code>strict: true</code> on a tool definition makes Claude's tool inputs follow your JSON Schema.</a></q> Without it, the same page says, <q>Claude might return incompatible types (<code>"2"</code> instead of <code>2</code>) or omit required fields</q>.</p>
+  <p>Three things are missing, on purpose.</p>
+  <ul>
+    <li><strong>The swimmer.</strong> No tool has an argument for who is swimming. The route handler finds the swimmer from the four-digit code in the request, before the model is called, and passes it to the tool in code. A model that can name the swimmer can be talked into naming the other one. A test in the kit fails if a tool definition ever gains such an argument.</li>
+    <li><strong>The arithmetic.</strong> The model reports <code>1500</code> and <code>meters</code>, as said. The code multiplies by 1.0936 and rounds, which is how 1,500 metres became 1,640 yards. A rule with one right answer belongs in code, where a test can hold it.</li>
+    <li><strong>The SQL.</strong> There is no tool that takes a statement. The model picks one of four verbs, and each verb is a statement from lesson 4 with its values passed as parameters.</li>
+  </ul>
+  <p>So the division of labour is short. The model decides which verb the sentence means, and reports the date, the amount, the unit and the words. Code decides who, does the sums, applies the rules and writes.</p>
+
+  <h2 id="untrusted">Treat the arguments as untrusted input</h2>
+  <p>A strict schema guarantees shape, not sense. A date can be perfectly formed and two days in the future. So <code>executeTool</code> checks every argument again, as it would check a form posted by a stranger, and the store applies the rules from lesson 4:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · the scripted stand-in answered</p>
+<pre><code><span class="cmd">$ npm run chat -- 2222 "I swam 900 yards on 2026-12-26" msg-0006</span>
+Ben &gt; I swam 900 yards on 2026-12-26
+  tool log_swim {"date":"2026-12-26","amount":900,"unit":"yards","raw_phrase":"900 yards"}  -&gt; error
+swimbot (scripted) &gt; I could not do that: 2026-12-26 is in the future. Today is 2026-12-24.</code></pre>
+  </div>
+  <p>That makes three fences, each catching what the one before cannot. The schema fixes the shape of the call. The code checks its sense: a real date, not in the future, a whole number of yards. The table's constraints from lesson 3 catch whatever is left, from any caller at all.</p>
+  <p>The loop needs one more guard, around the response itself. The strict-tool page is careful about what is guaranteed: <q>Strict tool use guarantees type-safe parameters when the stop reason is <code>tool_use</code>.</q> When a response stops for any other reason, a call inside it may be incomplete. On models later than Claude 5.5 a response can even end with <code>schema_enforcement_failed</code>, and the instruction is blunt: <q>Discard such a response, and don't run its calls.</q> The kit's loop, in <code class="nb">lib/chat.ts</code>, says the same thing in code:</p>
+  <pre><code>if (response.stop_reason === 'end_turn') {
+  return { reply: textOf(response), calls, stopReason: response.stop_reason };
+}
+// Tools run only when the model stopped in order to use them. Any other
+// stop (a refusal, the token limit) can leave a half-written call behind.
+if (response.stop_reason !== 'tool_use') {
+  return {
+    reply: 'I could not finish that. Nothing more was changed, so please try again.',
+    calls,
+    stopReason: response.stop_reason,
+  };
+}</code></pre>
+
+  <h2 id="errors">A broken rule goes back to the model. A broken database does not</h2>
+  <p>Look again at the refused swim. The tool did not crash. It returned a result marked as an error, and the model turned it into a sentence for the swimmer. Anthropic's guide to <a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls">handling tool calls</a> asks for exactly this, and for errors worth reading: <q>Write instructive error messages. Instead of generic errors such as <code>"failed"</code>, include what went wrong and what Claude should try next</q>. The store's message already does: <q>2026-12-26 is in the future. Today is 2026-12-24.</q></p>
+  <p>A failing database is a different kind of thing, and it leaves by a different door:</p>
+  <pre><code>export async function executeTool(ctx: ToolContext, name: string, input: unknown): Promise&lt;ToolOutcome&gt; {
+  try {
+    return { content: JSON.stringify(await run(ctx, name, input)), isError: false };
+  } catch (error) {
+    if (error instanceof SwimRuleError || error instanceof ToolInputError) {
+      return { content: error.message, isError: true };
+    }
+    throw error;
+  }
+}</code></pre>
+  <p>A broken rule is something the swimmer can act on, so the model should hear about it. A dropped connection is not. If it were handed to the model as a tool result, the model would apologise, or try again, or report a swim as logged when it was not. Thrown, it ends the request with a short safe sentence for the browser and the detail in the function's log.</p>
+  <p>The same guide gives the reason for one more line: after an error, <q>Claude might then call the tool again with a new <code>tool_use</code> block, so limit how many retries your loop allows.</q> The kit's loop stops after six rounds. A swim log needs one or two.</p>
+
+  <h2 id="twice">The same message twice</h2>
+  <p>Lesson 3 added a unique <code>request_id</code>, and lesson 4 used it in the insert. This is where the value comes from. The browser makes one id for each message and sends the same id again if it retries. The loop builds the key for each tool call from three things:</p>
+  <pre><code>{ store, swimmer, requestId: `${swimmer.id}:${requestId}:${calls.length}` }</code></pre>
+  <p>The swimmer, the message, and the position of the call within the turn. Send the first message again with the same id, and the same key is rebuilt:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · Postgres 18.7 on Neon · the same command as the first transcript, run a second time</p>
+<pre><code><span class="cmd">$ npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</span>
+Ada &gt; I swam 1,500 meters today
+  tool log_swim {"date":"2026-12-24","amount":1500,"unit":"meters","raw_phrase":"1,500 meters"}
+swimbot (scripted) &gt; Already logged 1,640 yards on 2026-12-24. Day total: 3,640 yards.</code></pre>
+  </div>
+  <p><q>Already logged</q>, and the day total has not moved. With a model in the loop there are more ways to arrive twice than a double tap: the phone retries, the function is called again, the model repeats a call after an error. One <a href="../reference/glossary.html#idempotency-key">idempotency key</a>, enforced by the table, covers all of them. Notice what the key belongs to: the message, not the arguments. Whatever a second attempt asks for, the first write stands.</p>
+
+  <h2 id="model">Choosing the model</h2>
+  <p>The kit reads one variable, <code>SWIMBOT_MODEL</code>. Set to <code>scripted</code>, it uses the stand-in, which is how the tests and these recordings run without a key. Left unset, it uses Claude Opus 5.6, <code class="nb">claude-opus-5-6</code>, and never falls back to the stand-in by accident: a test checks that. Any other Claude model id works, for example <code class="nb">claude-haiku-5-5</code>.</p>
+  <ul>
+    <li><strong>Data retention.</strong> Claude Opus 5.6 needs 30-day data retention switched on for your organisation. If your customer's agreement forbids that, choose another model before you build.</li>
+    <li><strong>Settings.</strong> For Opus 5.6 the kit asks for low effort, because logging a swim is simple work, and turns on server-side fallbacks, so that a request declined by a safety classifier is retried on the model the API recommends.</li>
+    <li><strong>Cost.</strong> A turn that uses a tool is two requests, and each carries the system prompt and all four tool definitions. On 10 December 2026 the listed prices per million tokens were $4 in and $20 out for Opus 5.6, and $0.10 in and $0.50 out for Haiku 5.5. Every response reports the tokens it used. Measure a week of real use and read the <a href="https://platform.claude.com/docs/en/about-claude/pricing">pricing page</a> before you quote a customer a figure.</li>
+    <li><strong>The key.</strong> A deployed function cannot use your own sign-in. It needs <code>ANTHROPIC_API_KEY</code> as an environment variable in Vercel, kept sensitive like the database's.</li>
+  </ul>
+  <p>The assignment begins at the edge of this contract. Say <q>I swam 80 lengths today</q> and the kit refuses, because <code>lengths</code> is not in the list of units. Deciding where the missing number should live is your job.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>You have probably used a model to turn free text into a record with fixed fields, and validated the result against a schema before using it. A tool call is that, with the schema declared up front and enforced by the API. The analogy breaks at what happens next. Your extracted record went into a DataFrame that you inspected before trusting. A tool call ends in a write to a shared table, on a real person's behalf, with nobody watching, and it may arrive twice. That is why identity, the key and the constraints matter here in a way they never did in a notebook.</p>
+  </div>
+
+  <div class="reveal" id="l5-league" data-min-chars="160">
+    <p class="reveal-title">Your turn: two proposals for a results bot</p>
+    <p>An invented case. A five-a-side league records results by chat. Each captain signs in, then types something like <q>We beat Rovers 3–1 last night.</q> A colleague proposes one tool:</p>
+    <pre><code>{ "name": "run_sql", "description": "Run a SQL statement on the league database.",
+  "input_schema": { "type": "object", "properties": { "sql": { "type": "string" } } } }</code></pre>
+    <p>When you object, they propose a second, <code>record_result</code>, with these arguments: <code>team_id</code> (the team reporting), <code>opponent</code>, <code>our_goals</code>, <code>their_goals</code>, <code>league_points</code> (three for a win, one for a draw) and <code>date</code>.</p>
+    <p>Say what is wrong with the first proposal. Then go through the second argument by argument: should the model supply it, or the code? Last, say what you would add so that one message sent twice records one result.</p>
+    <label for="l5-answer">Your verdict on each proposal</label>
+    <textarea id="l5-answer" rows="8"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>The first proposal.</strong> The model would be writing the statements. Anything a captain can type could become any statement, there is nothing to validate and nothing to test, and no way to say whose result it is. The line between asking and writing is gone.</p>
+      <p><strong><code>team_id</code>: code.</strong> It comes from the captain's sign-in. A model that can name the team can be talked into naming another.</p>
+      <p><strong><code>opponent</code>: the model, then checked.</strong> It is what was said. Code must match it to a real team and return an error when it cannot, and a foreign key backs that up.</p>
+      <p><strong><code>our_goals</code>, <code>their_goals</code>: the model.</strong> They are what was said. Code checks that they are whole and not negative, and so does the table.</p>
+      <p><strong><code>league_points</code>: code.</strong> It follows from the goals by a rule. Never ask a model to work out what a rule defines.</p>
+      <p><strong><code>date</code>: the model, if it is told today.</strong> <q>Last night</q> means nothing without today's date in the league's time zone, which the prompt must supply. Code refuses the future.</p>
+      <p><strong>To add.</strong> A message id from the captain's device, built into a key that a unique column enforces. Also a description that says when to call the tool and when not to, <code>strict: true</code>, every argument required and no extras allowed.</p>
+      <p>Judge yours on one question for each argument: is it something the person said, or something the system already knows or can work out? Only the first kind belongs to the model.</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 10 minutes</p>
+    <p><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works">Anthropic, <cite>How tool use works</cite></a>. The contract in the vendor's own words: who runs what, the loop keyed on the stop reason, and when a tool is the right shape for a job.</p>
+    <p>Bear in mind who is speaking, and when. This is a vendor describing its own product, and the details move with each model: the sentences quoted here were read on 24 December 2026. Read it for the division of labour, which is stable, and check the specifics against the model you actually deploy.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Describe to the <a href="../tutor.html#tools">AI tutor</a> one action you would like a chatbot to take in a system you know, and have it question you about each argument: said by the person, or known to the system? The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the loop is on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Six questions, from memory. The last two reach back to lessons 3 and 4.</p>
+    <script type="application/json">
+{
+  "id": "lesson-5",
+  "questions": [
+    {
+      "id": "l5-q1",
+      "prompt": "Ada types a swim of 1,500 meters. What turns that into 1,640 yards?",
+      "options": ["The kit's code, before the insert", "The model, in its tool call", "The table, with a check constraint", "The browser, before sending the message"],
+      "answer": 0,
+      "why": "The model reports the amount and the unit as said, and its tool description tells it not to convert. The code multiplies by 1.0936 and rounds. A rule with one right answer belongs in code, where a test can hold it."
+    },
+    {
+      "id": "l5-q2",
+      "prompt": "Why does no tool have an argument for the swimmer?",
+      "options": ["The request's code names the swimmer", "Strict schemas cannot hold integer ids", "The model already knows both swimmers", "Postgres fills the swimmer in itself"],
+      "answer": 0,
+      "why": "The route handler finds the swimmer from the four-digit code before the model is called, and passes it to the tool in code. If the model could name the swimmer, a sentence could persuade it to name the other one."
+    },
+    {
+      "id": "l5-q3",
+      "prompt": "A tool call asks to log a swim dated two days in the future. What does the kit do?",
+      "options": ["It returns an error to the model", "It throws, and the whole request fails", "It logs the swim under today's date", "It leaves the decision to Postgres alone"],
+      "answer": 0,
+      "why": "A broken rule is returned as a tool result marked as an error, with a sentence that says what was wrong, so the model can explain it to the swimmer. Only a failure of the database itself is thrown."
+    },
+    {
+      "id": "l5-q4",
+      "prompt": "A response stops for a reason other than tool use, but contains tool calls. What does the loop do with them?",
+      "options": ["It runs none of them", "It runs only the first", "It runs them all once", "It runs them after retrying"],
+      "answer": 0,
+      "why": "Strict tool use guarantees the parameters only when the stop reason is tool_use. A response that stopped for another reason, such as the token limit or a refusal, can hold an incomplete call, so the loop runs nothing and tells the swimmer nothing more was changed."
+    },
+    {
+      "id": "l5-q5",
+      "prompt": "From lesson 4: where does the kit work out today's date?",
+      "options": ["In code, in the swimmers' zone", "In SQL, from the database clock", "In the browser, from the phone", "In the model, from the prompt"],
+      "answer": 0,
+      "why": "The kit computes the swim day in America/New_York in code and passes it to each query as a value. The system prompt is given the same date, so the model can resolve words like yesterday without owning the clock."
+    },
+    {
+      "id": "l5-q6",
+      "prompt": "From lesson 3: what makes a second insert with the same request id fail?",
+      "options": ["A unique constraint on that column", "A check constraint on that column", "A foreign key to the swimmers", "A default value on that column"],
+      "answer": 0,
+      "why": "Migration 0002 added request_id with a unique constraint. The log's insert turns that refusal into behaviour with ON CONFLICT DO NOTHING, and the key built from swimmer, message and position makes a retry rebuild the same value."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what does the model supply in a tool call, which three things are left out of the arguments and why, what happens to a broken rule and to a broken database, and what is the idempotency key made of?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The league is invented. The transcripts were recorded with the scripted stand-in. No request was sent to Claude in preparing this page, and the prices are those listed on 10 December 2026.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0004-the-four-verbs-in-sql.html"><span>Lesson 4</span>Four verbs and a panel, in SQL</a>
+    <a class="next" href="0006-branches-limits-and-recovery.html"><span>Lesson 6</span>Branches, limits and getting data back</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

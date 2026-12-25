@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary · Neon on Vercel</title>
+<meta name="description" content="Fifty terms used in the course, each with one meaning and its source: Neon&#x27;s projects, branches and computes, the two connection strings, constraints and migrations, the SQL behind the swim log, and the words the kit uses for its own parts.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html" aria-current="true">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Reference</p>
+  <h1>Glossary</h1>
+  <p class="lede">Fifty terms, each with one meaning. The lessons, the demonstrations, the assignment and the tutor all use them this way, so a word never shifts under you.</p>
+
+  <nav aria-label="Glossary index">
+    <p class="meta">
+      <a href="#advisory-lock">Advisory lock</a> ·
+      <a href="#aggregate">Aggregate</a> ·
+      <a href="#branch">Branch</a> ·
+      <a href="#check-constraint">Check constraint</a> ·
+      <a href="#cold-start">Cold start</a> ·
+      <a href="#compute">Compute</a> ·
+      <a href="#compute-unit">Compute unit</a> ·
+      <a href="#connection-pool">Connection pool</a> ·
+      <a href="#connection-string">Connection string</a> ·
+      <a href="#constraint">Constraint</a> ·
+      <a href="#copy-on-write">Copy-on-write</a> ·
+      <a href="#cu-hour">CU-hour</a> ·
+      <a href="#direct-connection">Direct connection</a> ·
+      <a href="#environment-variable">Environment variable</a> ·
+      <a href="#fluid-compute">Fluid compute</a> ·
+      <a href="#foreign-key">Foreign key</a> ·
+      <a href="#history-window">History window</a> ·
+      <a href="#idempotency-key">Idempotency key</a> ·
+      <a href="#identity-column">Identity column</a> ·
+      <a href="#instant-restore">Instant restore</a> ·
+      <a href="#integration">Integration</a> ·
+      <a href="#max-connections">max_connections</a> ·
+      <a href="#migration">Migration</a> ·
+      <a href="#neon">Neon</a> ·
+      <a href="#node-postgres">node-postgres</a> ·
+      <a href="#panel">Panel</a> ·
+      <a href="#parameterised-query">Parameterised query</a> ·
+      <a href="#pgbouncer">PgBouncer</a> ·
+      <a href="#pglite">PGlite</a> ·
+      <a href="#pooled-connection">Pooled connection</a> ·
+      <a href="#postgres">Postgres</a> ·
+      <a href="#preview-branch">Preview branch</a> ·
+      <a href="#primary-key">Primary key</a> ·
+      <a href="#project">Project</a> ·
+      <a href="#raw-phrase">Raw phrase</a> ·
+      <a href="#root-branch">Root branch</a> ·
+      <a href="#scale-to-zero">Scale to zero</a> ·
+      <a href="#schema">Schema</a> ·
+      <a href="#scripted-model">Scripted model</a> ·
+      <a href="#seam">Seam</a> ·
+      <a href="#sensitive-variable">Sensitive variable</a> ·
+      <a href="#serverless-driver">Serverless driver</a> ·
+      <a href="#swim">Swim</a> ·
+      <a href="#swim-day">Swim day</a> ·
+      <a href="#swimmer">Swimmer</a> ·
+      <a href="#timestamptz">timestamptz</a> ·
+      <a href="#tls">TLS and sslmode</a> ·
+      <a href="#tool">Tool</a> ·
+      <a href="#transaction">Transaction</a> ·
+      <a href="#unique-constraint">Unique constraint</a>
+    </p>
+  </nav>
+
+  <p>Quotations are from the official documentation of Neon, Vercel, PostgreSQL, node-postgres and Claude, as read on 24 December 2026. Figures described as recorded come from this course's own run of the kit against a real Neon database on that day. Terms marked <em>ours</em> are this course's own usage.</p>
+
+  <h2 id="neon-terms">Neon: where the database lives</h2>
+  <dl class="glossary">
+    <dt id="neon">Neon</dt>
+    <dd>A managed <a href="#postgres">Postgres</a> service whose databases sleep when nobody is using them and can be branched. Its documentation now writes of <q><a href="https://neon.com/docs/llms.txt">Lakebase Postgres on Neon, from Databricks</a></q>; the service, the command-line tool and the addresses still say Neon, and so does this course. <span class="see">See <a href="#project">project</a>, <a href="#branch">branch</a>, <a href="#compute">compute</a>.</span></dd>
+
+    <dt id="postgres">Postgres</dt>
+    <dd>PostgreSQL, the relational database that Neon runs and that every SQL statement in this course is written for. <q><a href="https://neon.com/docs/postgresql/postgres-version-policy">Postgres 18 is the default version for new projects.</a></q> A database made from Vercel takes that default: <q><a href="https://neon.com/docs/guides/vercel-managed-integration">You can't choose a Postgres version when you create a database from Vercel.</a></q> The course's recording ran on 18.7.</dd>
+
+    <dt id="project">Project</dt>
+    <dd>Neon's container for one application's data: a project holds <a href="#branch">branches</a>, and each branch holds its databases, its roles and a <a href="#compute">compute</a> (<a href="https://neon.com/docs/concepts/the-object-model">Neon's object model</a>). Vercel uses another word for it: <q><a href="https://neon.com/docs/guides/vercel-managed-integration">Remember: a "Database" in Vercel is a <strong>Project</strong> in Neon.</a></q> The Free plan allows 100 projects.</dd>
+
+    <dt id="branch">Branch</dt>
+    <dd><q><a href="https://neon.com/docs/introduction/branching">A branch is a copy-on-write clone of your data.</a></q> It starts with everything its parent held at that moment, has its own <a href="#connection-string">connection strings</a> and its own compute, and what is written to it afterwards stays on it. The Free plan allows 10 branches in a project. <span class="see">See <a href="#root-branch">root branch</a>, <a href="#preview-branch">preview branch</a>, <a href="#copy-on-write">copy-on-write</a>.</span></dd>
+
+    <dt id="root-branch">Root branch</dt>
+    <dd>The branch a project begins with. <q><a href="https://neon.com/docs/introduction/branching">Each Neon project is created with a root branch, named <code>production</code> if you create the project in the Neon Console or <code>main</code> if you use the API or CLI.</a></q> In this course it holds the production data, and every other branch is made from it.</dd>
+
+    <dt id="preview-branch">Preview branch</dt>
+    <dd>A branch that the <a href="#integration">integration</a> makes for a Git branch when it gets a Vercel preview deployment, named <code class="nb">preview/&lt;git-branch&gt;</code>. <q><a href="https://neon.com/docs/guides/vercel-managed-integration">Later preview deployments of the same Git branch reuse that Neon branch, so its data and schema carry over from one deployment to the next.</a></q> It exists only if <strong>Create database branch for deployment → Preview</strong> is ticked when the project is connected. Without the tick, previews use the same database as the other environments.</dd>
+
+    <dt id="copy-on-write">Copy-on-write</dt>
+    <dd>How a branch can be a full copy without anything being copied: branch and parent share the data that existed when the branch was made, and each keeps only its own later changes. Hence Neon's promise: <q><a href="https://neon.com/docs/introduction/branching">Creating a branch does not increase load on the parent branch or affect it in any way.</a></q></dd>
+
+    <dt id="compute">Compute</dt>
+    <dd>The running Postgres server attached to a branch: the part that has processor and memory, answers queries, sleeps when idle and is counted in <a href="#cu-hour">CU-hours</a>. On the Free plan, <q><a href="https://neon.com/faqs/free-plan-limits-and-quotas">Computes scale to zero after 5 minutes of inactivity and can scale up to 2 CU (≈8 GB RAM) when active.</a></q> <span class="see">See <a href="#scale-to-zero">scale to zero</a>, <a href="#max-connections">max_connections</a>.</span></dd>
+
+    <dt id="compute-unit">Compute unit</dt>
+    <dd>Neon's measure of the size of a compute, written CU. The <a href="https://neon.com/faqs/free-plan-limits-and-quotas">Free plan's own figures</a> give the scale: 0.25 CU is about 1 GB of memory and 2 CU about 8 GB. The size also sets how many connections the compute accepts.</dd>
+
+    <dt id="cu-hour">CU-hour</dt>
+    <dd>One compute unit running for one hour: the unit in which the Free plan counts compute. <q><a href="https://neon.com/faqs/free-plan-limits-and-quotas">100 CU-hours is enough to run a 0.25 CU (≈1 GB RAM) compute for about 400 hours per project per month.</a></q> A month has about 730 hours, so a database that never slept would run out near day 17. When the allowance is used up the compute is suspended until the next billing period or an upgrade; the data is kept.</dd>
+
+    <dt id="scale-to-zero">Scale to zero</dt>
+    <dd><q><a href="https://neon.com/docs/introduction/scale-to-zero">When your database is inactive, it automatically scales to zero after 5 minutes.</a></q> The compute stops and the data stays. On the Free plan the setting cannot be changed: <q><a href="https://neon.com/docs/introduction/scale-to-zero">For Neon Free plan users, this setting is fixed.</a></q> The next query starts the compute again. <span class="see">See <a href="#cold-start">cold start</a>.</span></dd>
+
+    <dt id="cold-start">Cold start</dt>
+    <dd>The first query after a compute has been suspended, which waits while the compute wakes. Neon's figure: <q><a href="https://neon.com/docs/guides/benchmarking-latency">This activation typically adds several hundred milliseconds of latency.</a></q> In this course's recording, made over the public internet and not from Vercel, the first query after a suspension took 1,225 ms and 1,128 ms over TCP. A new connection to a compute that was awake usually took about 500 ms, and a query on an open connection 43 to 60 ms.</dd>
+
+    <dt id="history-window">History window</dt>
+    <dd>How far back Neon keeps the record of changes from which a branch can be restored. On the Free plan it is <q><a href="https://neon.com/faqs/free-plan-limits-and-quotas">6 hours, capped at 1 GB of change history</a></q>. Paid plans keep more: on Launch one day by default and up to 7, on Scale up to 30. Anything older than the window cannot be brought back by a restore, which is why the kit can also export every swim to a file.</dd>
+
+    <dt id="instant-restore">Instant restore</dt>
+    <dd>Putting a branch back to an earlier moment inside its <a href="#history-window">history window</a>. <q><a href="https://neon.com/docs/postgres/backup-restore/branch-restore">You can revert a branch to any time within that window using <strong>instant restore</strong>, down to the millisecond.</a></q> It replaces rather than merges: <q><a href="https://neon.com/docs/postgres/backup-restore/branch-restore">whenever you restore a branch, you are performing a <em>complete</em> overwrite of the database timeline, not a merge or refresh.</a></q> Neon keeps what was replaced as a backup branch, and that branch counts towards the limit of 10.</dd>
+  </dl>
+
+  <h2 id="connection-terms">Vercel: how the app reaches it</h2>
+  <dl class="glossary">
+    <dt id="integration">Integration</dt>
+    <dd>In this course, always the Vercel-Managed integration: the Marketplace product that creates a Neon project for a Vercel project, bills it through Vercel and <q><a href="https://neon.com/docs/guides/vercel-managed-integration">Injects the required database environment variables (<code>DATABASE_URL</code>, etc.) into your Vercel project</a></q>. From a terminal it is installed with <code>vercel install neon</code>. Neon also offers a Neon-Managed integration and a manual connection (<a href="https://neon.com/docs/guides/vercel-overview">the three compared</a>); the course uses neither.</dd>
+
+    <dt id="environment-variable">Environment variable</dt>
+    <dd>A named value that Vercel hands to your code when it builds and when it runs, set separately for the Production, Preview and Development environments. The integration sets <code>DATABASE_URL</code> and <code>DATABASE_URL_UNPOOLED</code>, among others. <code>vercel env pull .env.local</code> copies the Development values to your machine. <span class="see">See <a href="#sensitive-variable">sensitive variable</a>.</span></dd>
+
+    <dt id="sensitive-variable">Sensitive variable</dt>
+    <dd>An environment variable that deployments can use and nobody can read back. The integration stores its variables this way by default, as values <q><a href="https://neon.com/docs/guides/vercel-managed-integration">which can't be read back from the Vercel dashboard or CLI</a></q>. The consequence on your machine: <q><a href="https://neon.com/docs/guides/vercel-oidc"><code>vercel env pull</code> returns <code>[SENSITIVE]</code> instead of the Production and Preview values. Development values aren't sensitive, so pulling Development works.</a></q></dd>
+
+    <dt id="connection-string">Connection string</dt>
+    <dd>One line that says where a database is and how to sign in to it: role, password, host, database name and options, in the form <code>postgresql://role:password@host/database?sslmode=verify-full</code>. It contains the password, so it is a secret. The kit's scripts print the endpoint they are about to use and never the string. <span class="see">See <a href="#pooled-connection">pooled connection</a>, <a href="#direct-connection">direct connection</a>.</span></dd>
+
+    <dt id="pooled-connection">Pooled connection</dt>
+    <dd>A connection that reaches the compute through Neon's pooler, <a href="#pgbouncer">PgBouncer</a>. <q><a href="https://neon.com/docs/connect/connection-pooling">The pooled hostname ends in <code class="nb">-pooler</code>.</a></q> It is what <code>DATABASE_URL</code> holds, and the app uses it for every query: <q><a href="https://neon.com/docs/connect/connection-pooling">For most apps, use a pooled connection.</a></q></dd>
+
+    <dt id="direct-connection">Direct connection</dt>
+    <dd>A connection straight to the compute, with no pooler in between: what <code>DATABASE_URL_UNPOOLED</code> holds. <q><a href="https://neon.com/docs/connect/connection-pooling">Direct connections are typically used for schema migrations, backups, and other work that needs a single continuous session.</a></q> The kit's <code>npm run db:migrate</code> uses it, and so does <code>npm run sql -- --direct</code>.</dd>
+
+    <dt id="pgbouncer">PgBouncer</dt>
+    <dd>The connection pooler that Neon runs in front of a compute. <q><a href="https://neon.com/docs/connect/connection-pooling">Neon uses PgBouncer in transaction mode (<code>pool_mode=transaction</code>), so a server connection returns to the pool after each transaction completes.</a></q> Whatever needs a session to outlast one transaction does not work through it: <code>SET</code>, <code>LISTEN</code> and session-level <a href="#advisory-lock">advisory locks</a> are on Neon's list. It accepts up to 10,000 client connections.</dd>
+
+    <dt id="connection-pool">Connection pool</dt>
+    <dd>A small set of open connections that a program keeps and reuses, so that a request does not pay to open one. Here it is the <code>Pool</code> of <a href="#node-postgres">node-postgres</a> inside each function instance; the kit's holds at most five connections and closes any that has been idle for five seconds. Vercel's advice: <q><a href="https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package">Create your database connection pool outside the request handler.</a></q> It is not Neon's pooler, which sits on the database's side.</dd>
+
+    <dt id="max-connections">max_connections</dt>
+    <dd>The Postgres setting for how many connections a compute accepts. On Neon the compute's size decides it: 112 at 0.25 CU, 225 at 0.5 CU, 450 at 1 CU and 901 at 2 CU (<a href="https://neon.com/docs/connect/connection-pooling">Neon's table</a>), a few of them kept for Neon's own use. The recording's compute answered 450. Ask your own with <code>SHOW max_connections</code>.</dd>
+
+    <dt id="fluid-compute">Fluid compute</dt>
+    <dd>Vercel's way of running functions in which one instance can serve several requests at the same time. It <q><a href="https://vercel.com/docs/fluid-compute">is enabled by default for new projects</a></q>. It is the reason a pool pays: <q><a href="https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package">With Fluid compute, concurrent requests on the same Vercel Function instance can reuse connections from that pool.</a></q></dd>
+
+    <dt id="node-postgres">node-postgres</dt>
+    <dd>The Postgres client for Node.js, installed as the package <code>pg</code>, which talks to the database over TCP. It is what Neon recommends on Vercel: <q><a href="https://neon.com/docs/guides/vercel-connection-methods">With Vercel Fluid, we recommend you use a standard Postgres TCP connection (for example, with the node-postgres package) and a connection pool.</a></q> The kit uses pg 8.23.1.</dd>
+
+    <dt id="serverless-driver">Serverless driver</dt>
+    <dd>Neon's own client, <code class="nb">@neondatabase/serverless</code>, which can send a query as a web request instead of holding a TCP connection open: <q><a href="https://neon.com/docs/serverless/serverless-driver">The <code>neon()</code> function sends each query as an HTTP fetch request, which is the fastest option for single queries and for multiple queries in one non-interactive transaction</a></q>. Neon recommends it where functions run without Fluid compute. The kit uses it in one place, <code>npm run db:ping</code>, to time it beside node-postgres.</dd>
+
+    <dt id="tls">TLS and sslmode</dt>
+    <dd>TLS encrypts the connection. The <code>sslmode</code> option in the connection string says how strictly the client checks which server it has reached. <q><a href="https://neon.com/docs/security/security-checklist">Neon rejects Postgres connections without SSL/TLS, but encryption alone doesn't verify the server. Use <code class="nb">sslmode=verify-full</code> and <code>channel_binding=require</code> in your connection string.</a></q> Neon's strings arrive with <code>sslmode=require</code>; the kit asks for <code class="nb">verify-full</code> in code, which also stops a long warning that node-postgres prints.</dd>
+  </dl>
+
+  <h2 id="schema-terms">Schema: what the table refuses</h2>
+  <dl class="glossary">
+    <dt id="schema">Schema</dt>
+    <dd>The tables, columns, types and constraints of a database: what a row is allowed to be, as distinct from the rows themselves. The kit's schema is two tables, <code>swimmers</code> and <code>swims</code>, and it is written down as the files in <code class="nb">migrations/</code>.</dd>
+
+    <dt id="migration">Migration</dt>
+    <dd>One numbered SQL file that changes the schema. It is applied once to each database and never edited afterwards, because other databases have already run it. <code>npm run db:migrate</code> applies the files a database has not seen, each in its own <a href="#transaction">transaction</a>, and records each name in the table <code>schema_migrations</code>. On Vercel the kit runs it in the build, as Neon suggests: <q><a href="https://neon.com/docs/guides/vercel-managed-integration">add migration commands to your Vercel build configuration</a></q>.</dd>
+
+    <dt id="constraint">Constraint</dt>
+    <dd>A rule stored with a table, which the database enforces on every row whoever writes it: the app, a script, or you at a prompt. The simplest is <code>NOT NULL</code>: <q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A not-null constraint simply specifies that a column must not assume the null value.</a></q> <span class="see">See <a href="#check-constraint">check constraint</a>, <a href="#foreign-key">foreign key</a>, <a href="#unique-constraint">unique constraint</a>, <a href="#primary-key">primary key</a>.</span></dd>
+
+    <dt id="check-constraint">Check constraint</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A check constraint is the most generic constraint type. It allows you to specify that the value in a certain column must satisfy a Boolean (truth-value) expression.</a></q> The kit's is <code>CHECK (yards BETWEEN 1 AND 30000)</code>. A row that breaks it is refused with error <code>23514</code>.</dd>
+
+    <dt id="foreign-key">Foreign key</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A foreign key constraint specifies that the values in a column (or a group of columns) must match the values appearing in some row of another table.</a></q> Every swim's <code>swimmer_id</code> must be the <code>id</code> of a swimmer. A swim for a swimmer who does not exist is refused with error <code>23503</code>.</dd>
+
+    <dt id="unique-constraint">Unique constraint</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Unique constraints ensure that the data contained in a column, or a group of columns, is unique among all the rows in the table.</a></q> The one on <code>request_id</code> is what makes a repeated message harmless. Breaking it is error <code>23505</code>. <span class="see">See <a href="#idempotency-key">idempotency key</a>.</span></dd>
+
+    <dt id="primary-key">Primary key</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A primary key constraint indicates that a column, or group of columns, can be used as a unique identifier for rows in the table. This requires that the values be both unique and not null.</a></q> In both of the kit's tables it is <code>id</code>, an <a href="#identity-column">identity column</a>.</dd>
+
+    <dt id="identity-column">Identity column</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/ddl-identity-columns.html">An identity column is a special column that is generated automatically from an implicit sequence.</a></q> Its numbers rise but are not gapless: a refused insert still uses one up, so the first two swims stored in the recording have the ids 3 and 5. A branch copies the sequence too, and <q><a href="https://neon.com/docs/introduction/branching">A branch and its parent can therefore generate the same IDs</a></q>. Use an id to point at a row, not to count rows or to compare branches.</dd>
+
+    <dt id="transaction">Transaction</dt>
+    <dd><q><a href="https://www.postgresql.org/docs/current/tutorial-transactions.html">The essential point of a transaction is that it bundles multiple steps into a single, all-or-nothing operation.</a></q> Correcting a day deletes the old swims and inserts the new total in one transaction, so the day is never left empty. With node-postgres a transaction must stay on one connection: <q><a href="https://node-postgres.com/features/transactions">You must use the same client instance for all statements within a transaction.</a></q></dd>
+
+    <dt id="advisory-lock">Advisory lock</dt>
+    <dd>A lock whose meaning the application chooses. <q><a href="https://www.postgresql.org/docs/current/explicit-locking.html">These are called <em>advisory locks</em>, because the system does not enforce their use — it is up to the application to use them correctly.</a></q> The kit's migrator takes one inside each migration's transaction, so that two deployments building at the same moment wait for each other. It is the transaction-level kind, released when the transaction ends; the session-level kind does not work through the pooler.</dd>
+  </dl>
+
+  <h2 id="query-terms">Queries: asking and writing safely</h2>
+  <dl class="glossary">
+    <dt id="parameterised-query">Parameterised query</dt>
+    <dd>A query whose values travel beside its text, as <code>$1</code>, <code>$2</code> and so on, so that a value can never be read as SQL. <q><a href="https://node-postgres.com/features/queries">node-postgres supports parameterized queries, passing your query text unaltered as well as your parameters to the PostgreSQL server where the parameters are safely substituted into the query with battle-tested parameter substitution code within the server itself.</a></q> Every value in the kit reaches Postgres this way, including everything the model sends.</dd>
+
+    <dt id="aggregate">Aggregate</dt>
+    <dd>A function that turns many rows into one value, such as <code>sum</code> or <code>count</code>. A <code>FILTER</code> clause narrows the rows that one aggregate sees: <q><a href="https://www.postgresql.org/docs/current/sql-expressions.html">If <code>FILTER</code> is specified, then only the input rows for which the <em>filter_clause</em> evaluates to true are fed to the aggregate function; other rows are discarded.</a></q> That is how the <a href="#panel">panel</a> gets the day, the week, the month and the year from one statement.</dd>
+
+    <dt id="timestamptz">timestamptz</dt>
+    <dd>Short for <code>timestamp with time zone</code>: one moment in time. The name misleads, because no zone is kept with the value: <q><a href="https://www.postgresql.org/docs/current/datatype-datetime.html">All timezone-aware dates and times are stored internally in UTC.</a></q> The kit uses it for <code>logged_at</code>, and a plain <code>date</code>, which has no time of day, for the day of the swim.</dd>
+
+    <dt id="idempotency-key">Idempotency key</dt>
+    <dd>A value sent with a request so that sending it twice does what sending it once does. In the kit it is <code>request_id</code>: the swimmer's id, the id the browser gave the message, and the position of the tool call in the turn. A <a href="#unique-constraint">unique constraint</a> keeps it single, so a retry finds the key taken, changes nothing and gets the first answer back.</dd>
+  </dl>
+
+  <h2 id="kit-terms">The kit and the swim log</h2>
+  <dl class="glossary">
+    <dt id="seam">Seam</dt>
+    <dd><em>Ours.</em> The one small interface between the app and whichever database it is using: <code>query</code>, <code>exec</code> and <code>transaction</code>, in the kit's <code class="nb">lib/db.ts</code>. Nothing above it knows whether it is talking to Neon or to <a href="#pglite">PGlite</a>, so the same code runs in production, on your machine and in the tests.</dd>
+
+    <dt id="pglite">PGlite</dt>
+    <dd><a href="https://pglite.dev">PGlite</a> is Postgres compiled to WebAssembly. It runs inside the Node.js process and keeps its files in a folder, so the kit can run every command, and every test, before you have an account anywhere. One process at a time may open a folder. It is for your machine and the tests, not for production.</dd>
+
+    <dt id="scripted-model">Scripted model</dt>
+    <dd><em>Ours.</em> The kit's stand-in for Claude that needs no key, chosen with <code>SWIMBOT_MODEL=scripted</code>. It recognises a handful of fixed phrasings and answers in the same message shapes the API returns, so the whole path from a sentence to a row can run in class and in the tests. It is not a language model, and the pages say so wherever its replies are shown.</dd>
+
+    <dt id="tool">Tool</dt>
+    <dd>An operation the model may ask your code to carry out, described to it by a name, a description and a schema for its arguments. <q><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/how-tool-use-works">The model never runs anything on its own. It emits a structured request, your code (or Anthropic's servers) runs the operation, and the result flows back into the conversation.</a></q> The kit has four: <code>log_swim</code>, <code>correct_day</code>, <code>delete_swims</code> and <code>query_swims</code>. None of them takes SQL, and none takes a swimmer.</dd>
+
+    <dt id="swimmer">Swimmer</dt>
+    <dd><em>Ours.</em> One of the two people who share a swim log, known to the app by a four-digit code. The code says who is talking; it is attribution, not security. In the kit the swimmers are Ada, code 1111, and Ben, code 2222, and both are invented.</dd>
+
+    <dt id="swim">Swim</dt>
+    <dd><em>Ours.</em> One logged distance: a row in <code>swims</code> with a swimmer, a date, a whole number of yards, the <a href="#raw-phrase">raw phrase</a> and the moment it was logged. Yards are the stored unit. Metres are converted in code, at 1.0936 yards each, and never stored.</dd>
+
+    <dt id="swim-day">Swim day</dt>
+    <dd><em>Ours.</em> A calendar date, in the swimmers' own time zone, on which a swimmer logged at least one swim. Totals count swim days, not rows: two swims on one date are one swim day. The app works the date out in code, because the database keeps UTC: at 8:38 pm in New York on 24 December, the recording's database gave <code>CURRENT_DATE</code> as the 25th.</dd>
+
+    <dt id="raw-phrase">Raw phrase</dt>
+    <dd><em>Ours.</em> The swimmer's own words for the distance, such as <q>1,500 meters</q>, stored beside the yards. If a conversion is ever doubted, what was said is still there to check it against.</dd>
+
+    <dt id="panel">Panel</dt>
+    <dd><em>Ours.</em> The summary a swimmer sees: today's total, then week to date, month to date and year to date, each as yards over a number of <a href="#swim-day">swim days</a>. Weeks begin on Monday. The store computes all of it in one SQL statement.</dd>
+  </dl>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The PostgreSQL pages are the current documentation, which on that day described version 19; Neon's default is 18.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="cheat-sheet.html"><span>Reference</span>Cheat sheet</a>
+    <a class="next" href="../resources.html"><span>Next</span>Resources</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

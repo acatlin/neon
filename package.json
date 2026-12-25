@@ -1,0 +1,31 @@
+{
+  "name": "neon-on-vercel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Neon on Vercel: a Postgres backend for a chatbot. A short learning site, with hands-on demos, an assignment and an AI tutor, for graduate students who build for customers with coding agents.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.ts",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "lint:html": "html-validate \"*.html\" \"lessons/*.html\" \"demos/*.html\" \"reference/*.html\"",
+    "check:site": "node scripts/check-site.ts",
+    "check:links": "node scripts/check-links.ts",
+    "check": "npm run typecheck && npm run build && npm test && npm run lint:html && npm run check:site",
+    "check:kit": "npm --prefix starter-kit run check",
+    "serve": "node scripts/serve.ts"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "html-validate": "^11.25.0",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2"
+  }
+}

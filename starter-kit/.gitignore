@@ -1,0 +1,19 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# Secrets and local databases never go to Git.
+.env
+.env.local
+.env.*.local
+.vercel/
+.data/
+.neon
+
+*.log
+.DS_Store
+Thumbs.db
+
+# Exports hold the swimmers' data. Keep them out of Git.
+*.csv

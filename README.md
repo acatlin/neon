@@ -2,7 +2,7 @@
 
 A short module for graduate students who build for customers with coding agents. It takes swimbot, a swim-log chatbot that runs on Vercel and keeps its data in one JSON file, and gives it a Postgres backend on Neon: a schema that refuses bad rows, numbered migrations, four verbs written as SQL, tools a model may call, a database branch for each preview, and a way to get data back. It has six short lessons, five demonstrations with recorded runs, one assignment, tutoring prompts, a glossary, a cheat sheet and an annotated list of sources.
 
-**The site:** not published yet. The workflow in `.github/workflows/ci.yml` publishes it to GitHub Pages from `main` once the checks pass. Put the address here after the first deployment.
+**The site:** https://acatlin.github.io/neon/
 
 The module's argument, in one line: the model asks, your code writes, the table refuses what is wrong, and a branch lets you try it first.
 

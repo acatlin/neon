@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1: From one JSON file to Postgres · Neon on Vercel</title>
+<meta name="description" content="When a file-backed app needs a database: four signs to watch for, what Postgres adds (constraints, transactions, queries), how Neon arranges a project, its branches and its compute, and how to read the Free plan as a budget of compute hours, storage and branches. With measured cold-start timings and an exercise in working out a month of compute.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li aria-current="step"></li><li></li><li></li><li></li><li></li><li></li>
+  </ol>
+  <p class="eyebrow">Lesson 1 of 6 · about 14 minutes</p>
+  <h1>From one JSON file to Postgres</h1>
+  <p class="lede">One JSON file is the right first database for a chatbot with two users. This lesson is about recognising the day it stops being right, and about what a free Postgres on Neon gives you and what it keeps back.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Name the signs that a file-backed app needs a database, and <strong>read Neon's Free plan as a budget</strong>: what resets each month, what does not, and what happens at each limit.</p>
+  </div>
+
+  <h2 id="file">What one file does well, and where it ends</h2>
+  <p>swimbot keeps a swim log for two training partners. Each tells it how far they swam, and it answers with totals. Its first store is one private JSON document: read the whole file, change it in memory, write the whole file back. For two <a href="../reference/glossary.html#swimmer">swimmers</a> and a few hundred <a href="../reference/glossary.html#swim">swims</a> a year that is a sound choice. There is nothing to provision, nothing to migrate, and a backup is a copy of one file.</p>
+  <p>The design notes for swimbot name four signs that the file has been outgrown. They apply to any small app that starts this way.</p>
+  <ul>
+    <li><strong>More writers.</strong> Every write replaces the whole file. A third swimmer, or a second browser tab, means two writers who can each overwrite what the other just saved.</li>
+    <li><strong>Retries that pile up.</strong> You can make a write conditional on the file not having changed, and try again when it has. That works until the retries themselves collide.</li>
+    <li><strong>Data that outgrows one read.</strong> Every request loads everything, including the swims nobody asked about.</li>
+    <li><strong>A question that wants a query.</strong> <q>Which was my best week since September?</q> is one statement in SQL. Against a file it is a loop you write, test and keep.</li>
+  </ul>
+  <p>None of these is about size alone. A table of 700 rows is tiny. What changes is how many hands touch the data and how many questions are asked of it.</p>
+
+  <h2 id="gives">What Postgres adds</h2>
+  <p><a href="../reference/glossary.html#postgres">Postgres</a> answers each sign with a feature you would otherwise write yourself.</p>
+  <ul>
+    <li><strong><a href="../reference/glossary.html#constraint">Constraints</a>.</strong> A rule stored with the table and checked on every write. PostgreSQL's manual describes the most general kind: <q><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">A check constraint is the most generic constraint type. It allows you to specify that the value in a certain column must satisfy a Boolean (truth-value) expression.</a></q> A swim of zero yards is refused by the table, whoever sends it.</li>
+    <li><strong><a href="../reference/glossary.html#transaction">Transactions</a>.</strong> <q><a href="https://www.postgresql.org/docs/current/tutorial-transactions.html">The essential point of a transaction is that it bundles multiple steps into a single, all-or-nothing operation.</a></q> Two writers no longer overwrite each other: each change lands whole, or not at all.</li>
+    <li><strong>Queries.</strong> The best week since September becomes a statement you can read in one glance, and so does the next question nobody has thought of yet.</li>
+  </ul>
+  <p>The move should cost one file of code. In the <a href="../setup.html">kit</a>, everything that touches the database goes through an interface with three methods, <code>query</code>, <code>exec</code> and <code>transaction</code>, in <code class="nb">lib/db.ts</code>. That interface is the <a href="../reference/glossary.html#seam">seam</a>. Above it, the code that logs a swim does not know whether it is talking to Neon or to a private Postgres on your laptop. Below it, there is one small file for each.<span class="snref"></span><span class="sidenote">The laptop version is <a href="../reference/glossary.html#pglite">PGlite</a>: Postgres compiled to run inside Node.js. It is how the kit's 54 tests run with no account and no network.</span></p>
+
+  <h2 id="neon">How Neon arranges things</h2>
+  <p><a href="../reference/glossary.html#neon">Neon</a> is Postgres run as a service, with one idea that shapes everything else: storage and <a href="../reference/glossary.html#compute">compute</a> are separate. The data stays put. The Postgres process that reads it can be stopped when nobody is asking, and started again on the next query.</p>
+  <p>Neon's <a href="https://neon.com/docs/concepts/the-object-model">object model</a> has four levels: an organisation holds <a href="../reference/glossary.html#project">projects</a>, a project holds <a href="../reference/glossary.html#branch">branches</a>, and a branch has a compute, with its databases and roles. The names do not line up with Vercel's, and the integration guide says so plainly: <q><a href="https://neon.com/docs/guides/vercel-managed-integration">Remember: a "Database" in Vercel is a Project in Neon.</a></q></p>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 252" role="img" aria-label="A Neon project, which Vercel calls a database, drawn as a box holding two branches. The root branch, main, has a compute that sleeps after five idle minutes and a database called neondb with the tables swimmers and swims. A second branch, preview/add-notes, started as a copy of main, has its own compute and its own copy of the same tables.">
+      <rect class="box" x="1" y="1" width="478" height="250" rx="8"/>
+      <text class="t-title" x="16" y="28">Project</text>
+      <text class="t-small" x="76" y="28">what Vercel calls a database</text>
+      <rect class="m-storage" x="16" y="42" width="212" height="194" rx="6"/>
+      <text class="t-strong" x="28" y="64">Branch: main</text>
+      <text class="t-small" x="28" y="80">the root branch</text>
+      <rect class="m-compute" x="28" y="92" width="188" height="50" rx="4"/>
+      <text x="40" y="112">Compute</text>
+      <text class="t-small" x="40" y="130">asleep after 5 idle minutes</text>
+      <rect class="box-plain" x="28" y="152" width="188" height="72" rx="4"/>
+      <text x="40" y="172">Database: neondb</text>
+      <text class="t-small" x="40" y="190">tables swimmers, swims</text>
+      <text class="t-small" x="40" y="208">role neondb_owner</text>
+      <path class="line dashed" d="M228 139H246"/>
+      <path class="arrowhead" d="M254 139l-9-5v10z"/>
+      <rect class="m-branch" x="254" y="42" width="212" height="194" rx="6"/>
+      <text class="t-strong" x="266" y="64">Branch: preview/add-notes</text>
+      <text class="t-small" x="266" y="80">started as a copy of main</text>
+      <rect class="m-compute" x="266" y="92" width="188" height="50" rx="4"/>
+      <text x="278" y="112">Compute</text>
+      <text class="t-small" x="278" y="130">its own, so its own address</text>
+      <rect class="box-plain" x="266" y="152" width="188" height="72" rx="4"/>
+      <text x="278" y="172">Database: neondb</text>
+      <text class="t-small" x="278" y="190">the same tables and rows,</text>
+      <text class="t-small" x="278" y="208">free to diverge</text>
+    </svg>
+    <figcaption>One project, two branches. Each branch has its own compute, and so its own connection string. Lesson 6 is about the branch on the right.</figcaption>
+  </figure>
+
+  <p>The first branch of a project is its <a href="../reference/glossary.html#root-branch">root branch</a>, <q><a href="https://neon.com/docs/introduction/branching">named <code>production</code> if you create the project in the Neon Console or <code>main</code> if you use the API or CLI</a></q>. New projects run <a href="https://neon.com/docs/postgresql/postgres-version-policy">Postgres 18</a>, and when Vercel creates the database for you there is no choice to make. The integration guide again: <q>You can't choose a Postgres version when you create a database from Vercel. New databases use Neon's default version.</q><span class="snref"></span><span class="sidenote">Neon's documentation now introduces the product as <q><a href="https://neon.com/docs/llms.txt">Lakebase Postgres on Neon, from Databricks</a></q>. The service, its command-line tool and its addresses still say Neon, and so does this module.</span></p>
+
+  <h2 id="free">The Free plan as a budget</h2>
+  <p>Compute is measured in <a href="../reference/glossary.html#compute-unit">compute units</a> (CU), and what you spend is <a href="../reference/glossary.html#cu-hour">CU-hours</a>: the size of the compute multiplied by the hours it was awake. The <a href="https://neon.com/faqs/free-plan-limits-and-quotas">Free plan page</a>, dated 7 December 2026, gives the whole budget in one sentence: <q>The Neon Free plan costs $0/month and includes 100 projects, 10 branches per project, 100 CU-hours of compute per project per month, 1 GB of Postgres storage per project (up to 20 GB total across all projects), and 5 GB of public network transfer per project per month.</q></p>
+  <div class="table-wrap">
+    <table>
+      <caption>The Free plan, read as a budget for one project</caption>
+      <thead><tr><th scope="col">What</th><th scope="col">How much</th><th scope="col">Resets monthly</th><th scope="col">At the limit</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Compute</th><td>100 CU-hours</td><td>Yes</td><td><q>the project's compute is suspended until the next billing period or until you upgrade</q></td></tr>
+        <tr><th scope="row">Network transfer</th><td>5 GB</td><td>Yes</td><td>The same: the compute is suspended</td></tr>
+        <tr><th scope="row">Storage</th><td>1 GB</td><td>No</td><td><q>inserts, updates, and deletes that would increase storage fail</q></td></tr>
+        <tr><th scope="row">Branches</th><td>10</td><td>No</td><td><q>branch creation fails until you delete one or upgrade</q></td></tr>
+        <tr><th scope="row">History for restore</th><td>6 hours, capped at 1 GB of changes</td><td>Rolling</td><td>Older moments cannot be restored</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Two sentences on that page matter more than the numbers. <q>Neon does not bill overages on the Free plan.</q> And: <q>None of these limits delete your data.</q> A free database that hits a limit stops. It does not send a bill, and it does not lose your rows.</p>
+  <p>Now the arithmetic. <q>100 CU-hours is enough to run a 0.25 CU (≈1 GB RAM) compute for about 400 hours per project per month.</q> A month has about 730 hours. A database that is awake round the clock therefore runs out near day 17. One that is awake two hours a day uses 15 CU-hours, and has budget to spare. What decides which of those you get is <a href="../reference/glossary.html#scale-to-zero">scale to zero</a>: <q><a href="https://neon.com/docs/introduction/scale-to-zero">When your database is inactive, it automatically scales to zero after 5 minutes.</a></q> On the Free plan <q>this setting is fixed</q>.</p>
+  <p>The price of sleeping is the <a href="../reference/glossary.html#cold-start">cold start</a>. Neon says a suspended database <q>reactivates automatically within a few hundred milliseconds</q>, and its <a href="https://neon.com/docs/guides/benchmarking-latency">latency guide</a> that waking <q>typically adds several hundred milliseconds of latency</q>. Measure rather than trust. For this module the kit's <code>npm run db:ping</code> was run twice against a database that had been idle for seven minutes. The first query took 1,225 and 1,128 milliseconds. Run again at once, with the database awake, a new connection took 476 and 502 milliseconds, and each later query on an open connection about 45. Those figures were measured over the public internet on 24 December 2026, not from a Vercel function, so treat them as a shape: waking cost a little over half a second on top of connecting. Lesson 2 has you measure your own.</p>
+  <p>Storage is not the limit a swim log meets. Two swimmers who log every day write about 730 rows a year. The limits you meet first are compute hours, if something keeps the database awake, and branches, if nobody deletes them. Lesson 6 returns to both.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>A constraint is a data-quality test that runs on every write. You already write such tests for pipelines: yards must be positive, a date must exist, a key must be unique. In a pipeline the test runs after the data has landed and reports what it found. In a table it runs before, and refuses. That is the difference to hold on to. The analogy breaks at flexibility: a pipeline test can warn and carry on, and a constraint cannot. A rule you are not sure of does not belong in the table yet.</p>
+  </div>
+
+  <div class="reveal" id="l1-budget" data-min-chars="140">
+    <p class="reveal-title">Your turn: a month of compute</p>
+    <p>An invented case. A climbing gym runs a small bot on Neon's Free plan, where members log the routes they climbed. Members use it between 17:00 and 22:00 each day, steadily enough that the database never sits idle for five minutes in those hours. Outside them nobody touches it. The compute stays at 0.25 CU.</p>
+    <p>Then someone adds an uptime monitor. Every four minutes, day and night, it calls a health page that runs one query against the database.</p>
+    <p>Work out the CU-hours used in a 30-day month before and after the monitor. Say which limit is reached, about when, and what members see. Then suggest one change that keeps the monitor and the budget.</p>
+    <label for="l1-answer">Your numbers and your change</label>
+    <textarea id="l1-answer" rows="7"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>Before.</strong> Awake about 5 hours a day, plus the five idle minutes before it sleeps: call it 5.1 hours. Over 30 days that is 153 hours, and at 0.25 CU about 38 CU-hours. Well inside 100.</p>
+      <p><strong>After.</strong> A query every four minutes means the database is never idle for five. It is awake all 720 hours: 180 CU-hours at 0.25 CU. The budget of 100 is gone after 400 hours, late on day 17.</p>
+      <p><strong>What members see.</strong> The compute is suspended until the next month. Connections drop and new ones cannot open, so the bot fails for everyone for the last 13 days. No data is lost and no bill arrives.</p>
+      <p><strong>A change.</strong> Point the monitor at a page that does not query the database, so it checks that the app is up without waking Postgres. Pinging less often helps less than it seems: a ping every ten minutes still wakes the database for five minutes each time, which is half the month, about 90 CU-hours.</p>
+      <p>Judge yours on three counts. Did you multiply size by hours awake, not hours used? Did you notice that the monitor, not the members, set the hours awake? Did your change remove the query rather than only space it out?</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 8 minutes</p>
+    <p><a href="https://neon.com/faqs/free-plan-limits-and-quotas">Neon, <cite>Free plan limits and quotas</cite></a> (updated 7 December 2026). Every limit, what happens when you reach it, and which ones reset.</p>
+    <p>Bear in mind who is speaking. This is a vendor describing its own free tier, and such pages change without notice: the figures above are the ones printed on that date. Read it for the structure, which limit stops what, and check the numbers again before you promise a customer anything.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Describe a small app you know to the <a href="../tutor.html#why-postgres">AI tutor</a>, and have it question you about which of the four signs it shows and what a month of its usage would cost in CU-hours. The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the limits are on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Five questions, from memory. You see why as soon as you answer.</p>
+    <script type="application/json">
+{
+  "id": "lesson-1",
+  "questions": [
+    {
+      "id": "l1-q1",
+      "prompt": "Which of these is a sign that a one-file store has been outgrown?",
+      "options": ["The file has been renamed twice", "The app moved to another region", "Two writers overwrite each other's changes", "The swimmers asked for dark mode"],
+      "answer": 2,
+      "why": "Every write replaces the whole file, so a second writer can undo the first without either knowing. More writers, retries that collide, data too big for one read, and a question that wants a query are the four signs. A file's name, the region and the theme say nothing about the store."
+    },
+    {
+      "id": "l1-q2",
+      "prompt": "A 0.25 CU compute on the Free plan never sleeps. About how many CU-hours does it use in a 30-day month?",
+      "options": ["About 100", "About 180", "About 400", "About 720"],
+      "answer": 1,
+      "why": "CU-hours are size multiplied by hours awake: 0.25 CU for 720 hours is 180 CU-hours. The plan gives 100 a month, which is 400 hours at this size, so the budget runs out near day 17."
+    },
+    {
+      "id": "l1-q3",
+      "prompt": "A Free plan project reaches 1 GB of storage. What happens next?",
+      "options": ["Neon deletes the oldest rows first", "Neon bills you for the extra", "The project is deleted within days", "Writes that add data start failing"],
+      "answer": 3,
+      "why": "Neon's page says inserts, updates and deletes that would increase storage fail until you free space or upgrade. It also says that Neon does not bill overages on the Free plan, and that none of the limits delete your data."
+    },
+    {
+      "id": "l1-q4",
+      "prompt": "Vercel's dashboard shows a \"Database\". What is that in Neon's own terms?",
+      "options": ["A project", "A branch", "A compute", "A role"],
+      "answer": 0,
+      "why": "The integration guide says: Remember, a \"Database\" in Vercel is a Project in Neon. The project holds branches, and each branch has its own compute, databases and roles."
+    },
+    {
+      "id": "l1-q5",
+      "prompt": "What does scale to zero cost you?",
+      "options": ["Rows written in the last hour", "A slower first query after idling", "One of the ten branches allowed", "An hour of compute every morning"],
+      "answer": 1,
+      "why": "A suspended compute has to wake before it answers. In this module's measurement the first query after seven idle minutes took a little over a second, against about half a second for a new connection to a database that was awake. Nothing is lost, and sleeping is what keeps a small app inside 100 CU-hours."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what are the four signs, what is a CU-hour, which Free plan limits reset each month, and what happens at each one?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The climbing gym is invented. The timings were measured once, over the public internet, and are not a benchmark.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="../setup.html"><span>Setup</span>Set up the kit and check it runs</a>
+    <a class="next" href="0002-connect-from-install-to-first-query.html"><span>Lesson 2</span>Connect: from install to first query</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 6: Branches, limits and getting data back · Neon on Vercel</title>
+<meta name="description" content="Working with a database you can copy: what a Neon branch is, a preview branch for every pull request and the tick box that makes it happen, trying a migration on a branch by hand, why ten branches fill up and the workflow that empties them, restoring from Neon&#x27;s six-hour history, and the export you keep yourself. With a recorded restore drill and an exercise on a deleted afternoon.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons" aria-current="true">Lessons</a></li>
+        <li><a href="../index.html#demos">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <ol class="lesson-steps" aria-hidden="true">
+    <li class="past"></li><li class="past"></li><li class="past"></li><li class="past"></li><li class="past"></li><li aria-current="step"></li>
+  </ol>
+  <p class="eyebrow">Lesson 6 of 6 · about 15 minutes</p>
+  <h1>Branches, limits and getting data back</h1>
+  <p class="lede">A database you can copy changes how you work. You can try a migration on the copy, give every pull request its own data, and go back an hour after a mistake. This lesson is about doing those three on a free plan, and about the copy you should keep yourself.</p>
+
+  <div class="callout win">
+    <p class="callout-title">By the end you can</p>
+    <p>Put a change on a database branch before production sees it, and <strong>get deleted rows back two ways</strong>: from Neon's history while the window is open, and from your own export when it is not.</p>
+  </div>
+
+  <h2 id="branch">A branch is a copy you can throw away</h2>
+  <p>In lesson 1 a <a href="../reference/glossary.html#branch">branch</a> was a box in a diagram. Here is Neon's definition: <q><a href="https://neon.com/docs/introduction/branching">A branch is a copy-on-write clone of your data.</a></q> <a href="../reference/glossary.html#copy-on-write">Copy-on-write</a> means the clone shares its parent's data until one of them changes something, so making one <q>does not increase load on the parent branch or affect it in any way</q>. And the same page adds: <q>You can create a branch from a current or past state.</q> The second half of that sentence is how you get data back.</p>
+
+  <figure>
+    <svg class="diagram" viewBox="0 0 480 176" role="img" aria-label="A timeline of the main branch with three moments marked: 10:00, when all was well; 11:05, when rows were deleted; and now. A second line leaves main between the first two moments: the branch preview/add-notes, a copy with its own rows. A dashed arrow curves from now back to 10:00, labelled restore: main goes back to 10:00.">
+      <text class="t-accent" x="150" y="16">Restore: main goes back to 10:00</text>
+      <path class="line-accent dashed" d="M400 66C400 26 90 26 90 58"/>
+      <path class="arrowhead-accent" d="M90 67l-5-9h10z"/>
+      <text class="t-strong" x="14" y="78">main</text>
+      <path class="line-strong" d="M56 74H466"/>
+      <circle class="dot-main" cx="90" cy="74" r="6"/>
+      <circle class="dot-main" cx="250" cy="74" r="6"/>
+      <circle class="dot-main" cx="400" cy="74" r="6"/>
+      <text class="t-small" x="62" y="98">10:00, all well</text>
+      <text class="t-small" x="206" y="98">11:05, rows deleted</text>
+      <text class="t-small" x="390" y="98">now</text>
+      <path class="line-branch" d="M150 74C172 74 168 130 190 130H340"/>
+      <circle class="dot-branch" cx="230" cy="130" r="6"/>
+      <circle class="dot-branch" cx="300" cy="130" r="6"/>
+      <text class="t-strong" x="196" y="152">preview/add-notes</text>
+      <text class="t-small" x="196" y="168">a copy from 10:30, free to change</text>
+    </svg>
+    <figcaption>Two uses of the same history. A branch leaves main and goes its own way. A restore takes main itself back to an earlier moment.</figcaption>
+  </figure>
+
+  <p>Each branch has its own compute and so its own address. That is why the kit's database commands print the endpoint first: the name tells you which branch you are about to change.</p>
+  <p>One detail from the same page will matter later. <q>A branch also copies the current state of sequences and identity columns. A branch and its parent can therefore generate the same IDs, so don't rely on generated IDs alone to tell rows apart when you compare or combine data across branches.</q> Swim 20 on a branch and swim 20 on production can be two different swims. The request id from lesson 5 is what says that two rows are the same one.</p>
+
+  <h2 id="preview">A branch for every pull request</h2>
+  <p>With the integration from lesson 2, the usual way to get a branch is to push. <q><a href="https://neon.com/docs/guides/vercel-managed-integration">Preview branching creates an isolated Neon branch (copy-on-write) for each Git branch that gets a Vercel Preview Deployment</a></q>. The <a href="../reference/glossary.html#preview-branch">preview branch</a> is named <code class="nb">preview/</code> followed by the Git branch, its connection variables are injected into that one deployment, and the build command from lesson 3 migrates it. A pull request that adds a column therefore gets a deployment whose database has the column and a copy of production's rows, while production has neither change. Later pushes to the same Git branch <q>reuse that Neon branch, so its data and schema carry over from one deployment to the next</q>.</p>
+  <p>All of that depends on one tick box, chosen when the database is connected to the project, and it is the most expensive box in this module to miss: <q>Without <strong>Preview</strong> selected under <strong>Create database branch for deployment</strong>, preview deployments use the same database variables as other environments instead of a dedicated branch.</q> Every preview then writes to production's tables, and a pull request's migration runs on production while the preview builds. So check, and do not assume. Open <code class="nb">/api/health</code> on a preview and on production. The two must name different endpoints.<span class="snref"></span><span class="sidenote">Preview branching was not run for this site, because it needs the integration installed on an account. The quotations are from Neon's guide. <a href="../demos/0005-break-it-and-get-it-back.html">Demonstration 5</a> is where you watch it happen.</span></p>
+  <p>You can also make a branch by hand, which is what you want before a risky migration:</p>
+  <pre><code>export NEON_API_KEY=...   # an API key from the Neon Console
+neon branches create --project-id &lt;project-id&gt; --name try-migration
+neon connection-string try-migration --project-id &lt;project-id&gt;</code></pre>
+  <p>Both commands print a connection string, password included. When others can see your screen, add <code class="nb">--no-secrets</code> to the first and send the second into a variable.</p>
+  <p>Then aim one command at the branch. A variable set in the shell wins over <code class="nb">.env.local</code>, and a migration needs both strings set, because it goes through the second:</p>
+  <pre><code>BRANCH_URL="$(neon connection-string try-migration \
+  --project-id &lt;project-id&gt;)"
+DATABASE_URL="$BRANCH_URL" DATABASE_URL_UNPOOLED="$BRANCH_URL" \
+  npm run db:migrate</code></pre>
+  <p>Set only the first and <code>DATABASE_URL_UNPOOLED</code> still names what <code class="nb">.env.local</code> holds, which is production: the migration you meant to try in private would run where the customer's rows are. The kit refuses that before it opens anything. Here two local folders stand in, <code class="nb">.data/swims</code> for production and <code class="nb">.data/branch</code> for the branch:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the kit's own Postgres in two local folders · <code class="nb">.env.local</code> names <code class="nb">.data/swims</code> in both variables</p>
+<pre><code><span class="cmd">$ DATABASE_URL=pglite:.data/branch npm run db:migrate</span>
+SplitDatabaseError: DATABASE_URL names pglite folder .data/branch and DATABASE_URL_UNPOOLED names pglite folder .data/swims. Migrations use the second, so nothing was run. Set both to the database you mean.
+<span class="cmd">$ ls .data</span>
+swims
+
+<span class="cmd">$ DATABASE_URL=pglite:.data/branch DATABASE_URL_UNPOOLED=pglite:.data/branch npm run db:migrate</span>
+Migrating pglite folder .data/branch
+  applied   0001_swimmers_and_swims.sql
+  applied   0002_request_id.sql
+Done: 2 applied, 0 already in place.</code></pre>
+  </div>
+  <p>The refusal names both databases, and the folder list after it shows that no second database was made. With both variables set, the branch is migrated and production is not touched.</p>
+  <p>The API key is needed because of how the account was made. For the Neon CLI, the integration guide says, access <q>Requires API key authentication (the <code>neon login</code> command won't work since the account is Vercel-managed)</q>. When the trial is over, <code>neon branches reset try-migration --parent</code> brings the branch back into step with production, and <code>neon branches delete try-migration</code> removes it. Run <code>neon branches list</code> before any of this. It shows what your root branch is called, which these pages assume is <code>main</code>.</p>
+  <p>These commands are written from the built-in help of version 9.23.0 of the CLI. They were not run for this site: the temporary database used for the recordings refused every branch operation.</p>
+
+  <h2 id="cleanup">Ten branches, and nobody deletes them for you</h2>
+  <p>The Free plan allows ten branches in a project, and at ten, in the words of the <a href="https://neon.com/faqs/free-plan-limits-and-quotas">plan page</a>, <q>branch creation fails until you delete one or upgrade</q>. Preview branches are made for you. They are not removed when you merge. Neon's <a href="https://neon.com/docs/guides/vercel-branch-cleanup">clean-up guide</a> explains: <q>cleanup is tied to <strong>deployment deletion</strong>, not Git branch deletion.</q> Vercel deletes old preview deployments on a schedule, after 30 days on the Hobby plan, but it keeps the most recent ones however old they are, and the guide draws the conclusion for a small project: <q>a project with fewer than about 20 preview deployments may never auto-delete any preview branch</q>.</p>
+  <p>A class project is exactly that. With <code>main</code> and nine pull requests the project is full, and the tenth pull request cannot get a branch. The cure is a workflow that deletes the branch when the pull request closes. This is the one from Neon's guide, unchanged:</p>
+  <pre><code>name: Cleanup Neon preview branch
+on:
+  pull_request:
+    types: [closed]
+jobs:
+  delete-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: neondatabase/delete-branch-action@v3
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: preview/${{ github.head_ref }}
+          api_key: ${{ secrets.NEON_API_KEY }}</code></pre>
+  <p>It needs the project's id as a repository variable and an API key as a repository secret. The guide gives one warning: after the branch is deleted, the preview deployments that used it <q>will fail on database connections</q>. For a closed pull request that is usually what you want.</p>
+  <p>Two more things count against the ten. Idle branches are put away, but not removed: <q>Branches inactive for 24 hours and older than 14 days are automatically archived</q>, and <q>Archived branches still count toward your plan's branch limits.</q> And a restore leaves a backup branch behind, as the next section shows.</p>
+  <p>Branches also spend compute. <q>Each preview branch gets its own compute</q>, and the 100 CU-hours from lesson 1 are counted for the project, not for each branch. Hours that a preview's compute spends awake come out of the same budget as production's.</p>
+
+  <h2 id="restore">Getting rows back, two ways</h2>
+  <p>Sooner or later somebody runs the wrong statement on the right database:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the kit's own Postgres in a local folder · three swims were in the table</p>
+<pre><code><span class="cmd">$ npm run sql -- "DELETE FROM swims"</span>
+-- pglite folder .data/drill
+(no rows returned)
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total           0 yards
+  week to date        0 yards over 0 swim days
+  month to date       0 yards over 0 swim days
+  year to date        0 yards over 0 swim days</code></pre>
+  </div>
+  <p><strong>Neon's history, while the window is open.</strong> Neon keeps a log of changes for a period called the <a href="../reference/glossary.html#history-window">history window</a>, and <q><a href="https://neon.com/docs/postgres/backup-restore/branch-restore">You can revert a branch to any time within that window using <strong>instant restore</strong>, down to the millisecond.</a></q> On the Free plan the <a href="https://neon.com/docs/postgres/backup-restore/history-window">window is six hours</a>. Read the next sentence twice before you use it: <q>whenever you restore a branch, you are performing a <em>complete</em> overwrite of the database timeline, not a merge or refresh.</q> Take production back to 10:00, and every swim logged since 10:00 leaves it too. Neon's page on <a href="https://neon.com/docs/postgres/backup-restore/backups">backups</a> spells that out: <q>The restore removes every change after the restore point from the branch. The backup branch that the restore creates still has them, so you can copy back any rows you need.</q></p>
+  <pre><code>neon branches restore main ^self@2026-12-25T01:23:09Z \
+  --preserve-under-name main_before_restore</code></pre>
+  <p>The name at the end is that backup branch. Nothing is destroyed, but copying the later rows back is your job, and the backup is one more branch out of ten. While the restore runs, <q>Existing connections to the selected branch are temporarily interrupted</q>. The connection string stays the same.</p>
+  <p>There is a gentler way through the same history: leave production alone, and make a new branch from the past. The CLI's reference describes it: <q><a href="https://neon.com/docs/cli/branches">Create an instant restore branch by specifying the <code class="nb">--parent</code> option with a timestamp</a></q>.</p>
+  <pre><code>neon branches create --name recover --parent 2026-12-25T01:23:09Z</code></pre>
+  <p>Point the kit at <code>recover</code> and export. Point it at production and import. Production keeps everything logged since the mistake, and gains back what was deleted. Neither of these two commands was run for this site, for the reason already given. The export and the import were.</p>
+  <p><strong>Your own export, at any time.</strong> The kit writes every swim to a file, and reads one back:</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · the kit's own Postgres in a local folder · the export was made before the rows were deleted</p>
+<pre><code><span class="cmd">$ npm run swim -- export swims-backup.csv</span>
+Wrote 3 swims to swims-backup.csv.
+<span class="cmd">$ cat swims-backup.csv</span>
+swimmer,swim_date,yards,raw_phrase,logged_at,request_id
+Ada,2026-12-14,1800,1800 yards,2026-12-25T02:44:29Z,cli-c64b6db2-a0e0-4862-8a2b-6d94e6e4ae77
+Ben,2026-12-22,3000,3000 yards,2026-12-25T02:44:35Z,cli-0e36c6a0-9c17-4703-8085-995f61fac7ab
+Ada,2026-12-24,2400,"2,400 yards",2026-12-25T02:44:41Z,1:msg-0002:0
+
+<span class="cmd">$ npm run swim -- import swims-backup.csv</span>
+Read 3 swims from swims-backup.csv. Added 3; 0 already there.
+<span class="cmd">$ npm run swim -- import swims-backup.csv</span>
+Read 3 swims from swims-backup.csv. Added 0; 3 already there.
+
+<span class="cmd">$ npm run swim -- panel ada</span>
+Ada on 2026-12-24
+  day total        2400 yards
+  week to date     2400 yards over 1 swim day
+  month to date    4200 yards over 2 swim days
+  year to date     4200 yards over 2 swim days</code></pre>
+  </div>
+  <p>The second import added nothing. Every row in the file carries its request id, so the import inserts only the rows that are missing. That is the idempotency key from lesson 5 doing a second job. The restored swims came back with new ids, 4 to 6 where they had been 1 to 3, which is the point made at the top of this page: an id is not an identity.</p>
+  <p>An export has no window. It works after six hours, after the project has gone, and on another database altogether. It is also only as fresh as the last time you ran it. So decide how much the customer can afford to lose, a day or a week, export that often, and keep the file somewhere that is not Neon.</p>
+
+  <h2 id="limits">What runs out first</h2>
+  <div class="table-wrap">
+    <table>
+      <caption>The Free plan's limits, in the order a small app meets them</caption>
+      <thead><tr><th scope="col">Limit</th><th scope="col">What uses it up</th><th scope="col">What to do</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">History, 6 hours</th><td>Time. A mistake made in the evening is out of reach by morning.</td><td>Export on a schedule, and keep the file elsewhere.</td></tr>
+        <tr><th scope="row">Branches, 10</th><td>Preview branches nobody deleted, and backups left by restores.</td><td>The clean-up workflow. Delete a backup once you have checked it.</td></tr>
+        <tr><th scope="row">Compute, 100 CU-hours a month</th><td>Hours awake, on every branch. A monitor that queries. Traffic that never pauses.</td><td>Let it sleep. Monitor a page that runs no query.</td></tr>
+        <tr><th scope="row">Storage, 1 GB</th><td>Not a swim log: two swimmers write a few hundred rows a year.</td><td>Nothing, for this app.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Two buttons deserve a pause, because they are bigger than they look. The integration guide: <q>Deleting a database in Vercel deletes the underlying Neon project and all of its data.</q> It adds that <q>Vercel warns that this can't be undone, but Neon keeps the deleted project for 7 days.</q> And uninstalling the integration <q>deletes the <code>Vercel: &lt;team-name&gt;</code> organization in Neon, including every project and all of its data.</q> Export first.</p>
+  <p>When a customer asks whether the free plan is enough, the honest answer for an app like this is usually yes for capacity and no for recovery. The plan page describes the next step up: <q>The Launch plan has no monthly minimum. You pay $0.106 per CU-hour and $0.35 per GB-month for what you use.</q> It raises the history window to as much as seven days. Six hours against seven days is the difference a customer will feel, on the one morning it matters.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">In your language</p>
+    <p>A database branch is to a table what a Git branch is to a notebook: a cheap copy where you can be wrong in private. A preview branch is the data that goes with a pull request, in the way a preview deployment is the code. The analogy breaks at merging. Git can merge two branches of text. Nothing merges two branches of data: a migration is replayed on production by the build, and rows made on a branch stay there unless you carry them across yourself. A restore is not a merge either. It is a reset.</p>
+  </div>
+
+  <div class="reveal" id="l6-afternoon" data-min-chars="160">
+    <p class="reveal-title">Your turn: the deleted afternoon</p>
+    <p>An invented case. A small pottery studio books its kilns through an app on Vercel with a Neon database on the Free plan. On Friday:</p>
+    <ul>
+      <li><strong>14:00.</strong> A member of staff runs a clean-up statement in the console and, without noticing, deletes every booking for the coming week: 60 rows.</li>
+      <li><strong>14:00 to 16:30.</strong> Customers go on booking. 25 new bookings are made.</li>
+      <li><strong>16:30.</strong> A customer rings to ask where their booking went. The mistake is found.</li>
+    </ul>
+    <p>The studio has no export of its own. Say what restoring the main branch to 13:59 would cost. Then describe a way to get the 60 bookings back without losing the 25, and say how long the studio had before neither was possible. Last, name the one habit that would have made the afternoon dull.</p>
+    <label for="l6-answer">Your plan for Friday afternoon</label>
+    <textarea id="l6-answer" rows="8"></textarea>
+    <p class="reveal-hint">The button unlocks once you have written a few sentences. Producing an answer first is what makes the worked one stick.</p>
+    <button type="button" class="button" data-reveal hidden>Compare with a worked answer</button>
+    <div class="reveal-answer">
+      <p><strong>What a restore costs.</strong> A restore is a complete overwrite. Taking main back to 13:59 returns the 60 bookings and removes the 25 made since. Neon keeps the overwritten state in a backup branch, so the 25 are not destroyed, but someone must copy them back, and the app is interrupted while the restore runs.</p>
+      <p><strong>A way that loses nothing.</strong> Leave main alone. Create a new branch whose parent is 13:59, read the 60 bookings from it, and insert them into main. If each booking carries a unique key of its own, the insert can skip any that are already there, so running it twice does no harm. Then delete the recovery branch, because it counts against the ten.</p>
+      <p><strong>How long they had.</strong> Six hours from the mistake: until 20:00. After that 13:59 is outside the history window and neither route works. They found it at 16:30, with three and a half hours to spare. Had the mistake been made at closing time and found on Saturday morning, the bookings would be gone.</p>
+      <p><strong>The habit.</strong> An export every night, kept somewhere that is not Neon. With one, the worst case is a day of bookings to re-enter, whenever the mistake is found.</p>
+      <p>Judge yours on three counts. Did you treat the restore as an overwrite and count the 25? Did you put a clock on the window? And did your habit still work on a Saturday?</p>
+    </div>
+  </div>
+
+  <div class="callout source">
+    <p class="callout-title">Read this next · 8 minutes</p>
+    <p><a href="https://neon.com/docs/postgres/backup-restore/branch-restore">Neon, <cite>Instant restore</cite></a> (updated 22 December 2026). What a restore overwrites, the backup branch it leaves, what happens to open connections, and the commands.</p>
+    <p>Bear in mind who is speaking. This is a vendor's page about its own recovery feature, written to show that it works. It says less about the window closing: on the Free plan that is six hours, stated on a different page. Read it for the mechanics, and then do the drill in demonstration 5 before a customer's data depends on it.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Ask the tutor</p>
+    <p>Anything unclear? Ask. Give the <a href="../tutor.html#branches">AI tutor</a> a timeline of a mistake, like the studio's, and have it question you about what each way back would cost and when the window closes. The terms on this page are in the <a href="../reference/glossary.html">glossary</a>, and the branch commands are on the <a href="../reference/cheat-sheet.html">cheat sheet</a>.</p>
+  </div>
+
+  <section class="quiz" id="quiz" aria-labelledby="quiz-title">
+    <h2 class="quiz-title" id="quiz-title">Check yourself</h2>
+    <p class="quiz-intro">Six questions, from memory. The last two reach back to lessons 4 and 5.</p>
+    <script type="application/json">
+{
+  "id": "lesson-6",
+  "questions": [
+    {
+      "id": "l6-q1",
+      "prompt": "The database was connected to the Vercel project without the Preview box ticked under Create database branch for deployment. Which database do preview deployments use?",
+      "options": ["The same one as production", "A new branch for each", "A local one inside builds", "None: the build stops early"],
+      "answer": 0,
+      "why": "Neon's guide says that without Preview selected, preview deployments use the same database variables as other environments instead of a dedicated branch. A pull request's migration would then run on production during the preview's build. Compare the endpoint in /api/health on a preview and on production."
+    },
+    {
+      "id": "l6-q2",
+      "prompt": "You restore the main branch to its state at 10:00. What happens to rows written to main after 10:00?",
+      "options": ["They leave main with the restore", "They are merged back in afterwards", "They stay exactly where they were", "They move to the preview branches"],
+      "answer": 0,
+      "why": "A restore is a complete overwrite of the branch's timeline, not a merge or refresh. The state that was overwritten is kept in a backup branch, so the later rows still exist there, but copying them back is your job."
+    },
+    {
+      "id": "l6-q3",
+      "prompt": "On the Free plan, why can a small project run out of branches even though every pull request was merged?",
+      "options": ["Preview branches outlive their merged pull requests", "Each migration file creates its own branch", "Every restore quietly deletes one older branch", "Scale to zero archives the busiest branch"],
+      "answer": 0,
+      "why": "With the Vercel-Managed integration a preview branch is deleted when its last Vercel deployment is deleted, not when the Git branch is. Vercel keeps recent deployments, so a project with few previews may never delete any. A workflow that deletes the branch when the pull request closes is the fix."
+    },
+    {
+      "id": "l6-q4",
+      "prompt": "In the recorded drill, the same export file was imported twice. What did the second import do?",
+      "options": ["It added none of the rows", "It added all the rows again", "It failed on a duplicate key", "It replaced the rows already there"],
+      "answer": 0,
+      "why": "The import inserts each row with ON CONFLICT (request_id) DO NOTHING, and each row in the file carries its request id. The second run reported: Added 0; 3 already there."
+    },
+    {
+      "id": "l6-q5",
+      "prompt": "From lesson 5: what is the idempotency key for a tool call built from?",
+      "options": ["The swimmer, the message and the position", "The date, the yards and the unit", "The model, the prompt and the time", "The branch, the endpoint and the role"],
+      "answer": 0,
+      "why": "The key is the swimmer's id, the id the browser made for the message, and the position of the call within the turn. A retry of the same message rebuilds exactly the same key, so the unique column refuses the second write."
+    },
+    {
+      "id": "l6-q6",
+      "prompt": "From lesson 4: why does the kit cast sums and counts to int inside the SQL?",
+      "options": ["So every driver returns plain numbers", "So Postgres stores them more compactly", "So the pooler caches the query", "So null totals become zero instead"],
+      "answer": 0,
+      "why": "A sum of an integer column and a count are bigint, which node-postgres returns as strings and PGlite as numbers. Casting in SQL makes both drivers return the same plain values, so the tests run against what production returns. Turning null into zero is the job of coalesce."
+    }
+  ]
+}
+    </script>
+    <p class="quiz-fallback">The quiz needs JavaScript. Without it, cover the page and answer from memory: what does the Preview tick box decide, why do preview branches pile up, what does a restore overwrite, and what makes an import safe to run twice?</p>
+  </section>
+
+  <p class="meta">Sources were read on 24 December 2026. Quotations keep the spelling and punctuation of the originals. The pottery studio is invented. The export and import were recorded on the kit's own Postgres. The same drill, run against Neon that evening, put back the same three rows. The branch, reset and restore commands, and preview branching, were not run for this site.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0005-the-chatbot-calls-tools.html"><span>Lesson 5</span>The model asks, your code writes</a>
+    <a class="next" href="../assignments.html"><span>Assignment</span>Pool length</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

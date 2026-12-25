@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstration 4: A sentence becomes a row · Neon on Vercel</title>
+<meta name="description" content="An in-class demonstration of the chatbot writing to Postgres through tools. A swimmer types a sentence, the model picks one of four tools, the code converts and checks and runs the SQL, and the same message sent twice is stored once. A broken rule comes back as a sentence, and an unknown code never reaches the model. With commands to repeat and recorded output from Neon.">
+<link rel="stylesheet" href="../assets/css/course.css">
+<script src="../assets/js/course.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="inner">
+    <a class="site-title" href="../index.html">Neon on Vercel <span>Postgres for a chatbot</span></a>
+    <nav aria-label="Site">
+      <ul class="site-nav">
+        <li><a href="../setup.html">Setup</a></li>
+        <li><a href="../index.html#lessons">Lessons</a></li>
+        <li><a href="../index.html#demos" aria-current="true">Demos</a></li>
+        <li><a href="../assignments.html">Assignment</a></li>
+        <li><a href="../tutor.html">AI tutor</a></li>
+        <li><a href="../reference/cheat-sheet.html">Cheat sheet</a></li>
+        <li><a href="../reference/glossary.html">Glossary</a></li>
+        <li><a href="../resources.html">Resources</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<article class="prose">
+  <p class="eyebrow">Demonstration 4 of 5 · in class · about 8 minutes</p>
+  <h1>A sentence becomes a row</h1>
+  <p class="lede">A swimmer types a sentence. The model picks one of four <a href="../reference/glossary.html#tool">tools</a> and fills in its arguments. The code checks them and runs the SQL. Watch the one line in the middle of each turn: it is everything the model was allowed to do.</p>
+
+  <div class="callout win">
+    <p class="callout-title">What this shows</p>
+    <ul>
+      <li>The model's whole contribution is a tool name and a few arguments. The conversion from metres, the rules and the write all happen in code.</li>
+      <li>No tool has an argument for the swimmer. Who is talking comes from the four-digit code on the request.</li>
+      <li>The same message sent twice is stored once, because the message's id becomes the row's <a href="../reference/glossary.html#idempotency-key">idempotency key</a>.</li>
+      <li>A broken rule goes back to the model as an error it can put into words. An unknown code never reaches the model at all.</li>
+    </ul>
+  </div>
+
+  <h2 id="before">Before class</h2>
+  <p>The database as <a href="0003-four-verbs-from-the-terminal.html">demonstration 3</a> left it, and <code>SWIMBOT_MODEL=scripted</code> in <code>.env.local</code>. The <a href="../reference/glossary.html#scripted-model">scripted stand-in</a> answered in this recording, not Claude. It is a few lines of pattern matching that returns messages in the same shape as the API, so it understands these sentences and little else. No request to Claude was made in preparing this site. To hear Claude answer the same sentences, follow <a href="../setup.html#claude">the setup page</a>: the tool lines should match, and the wording of the replies will not.</p>
+  <p>The third argument of the command is the message's id. A browser makes a new one for every message and sends the same one again when it retries. Here you type it, so that you can repeat one on purpose.</p>
+
+  <h2 id="steps">Steps</h2>
+  <ol>
+    <li><strong>Say a swim in metres.</strong>
+      <pre><code>npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</code></pre></li>
+    <li><strong>Send the same message again, with the same id.</strong> Ask the class what the day total will be.
+      <pre><code>npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</code></pre></li>
+    <li><strong>Correct the day, then ask how it stands.</strong>
+      <pre><code>npm run chat -- 1111 "Actually today should be 2,400 yards" msg-0002
+npm run chat -- 1111 "How am I doing?" msg-0003</code></pre></li>
+    <li><strong>Change swimmer by changing the code.</strong> Then ask both for their weeks.
+      <pre><code>npm run chat -- 2222 "I did 3,200 yards yesterday" msg-0004
+npm run chat -- 1111 "week by week please" msg-0010
+npm run chat -- 2222 "week by week please" msg-0011</code></pre></li>
+    <li><strong>Break a rule, delete, wander off the subject, and get the code wrong.</strong>
+      <pre><code>npm run chat -- 2222 "I swam 900 yards on 2026-12-26" msg-0006
+npm run chat -- 2222 "delete my last swim" msg-0007
+npm run chat -- 1111 "What is the weather like?" msg-0008
+npm run chat -- 9999 hello msg-0009</code></pre></li>
+    <li><strong>Read what was stored.</strong>
+      <pre><code>npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, raw_phrase, request_id FROM swims ORDER BY id"</code></pre></li>
+  </ol>
+
+  <h2 id="run">The run</h2>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · steps 1 and 2 · Postgres 18.7 on Neon · the scripted stand-in answered · Ada already had 2,000 yards that day</p>
+<pre><code><span class="cmd">$ npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</span>
+Ada &gt; I swam 1,500 meters today
+  tool log_swim {"date":"2026-12-24","amount":1500,"unit":"meters","raw_phrase":"1,500 meters"}
+swimbot (scripted) &gt; Logged 1,640 yards on 2026-12-24. Day total: 3,640 yards.
+
+<span class="cmd">$ npm run chat -- 1111 "I swam 1,500 meters today" msg-0001</span>
+Ada &gt; I swam 1,500 meters today
+  tool log_swim {"date":"2026-12-24","amount":1500,"unit":"meters","raw_phrase":"1,500 meters"}
+swimbot (scripted) &gt; Already logged 1,640 yards on 2026-12-24. Day total: 3,640 yards.</code></pre>
+  </div>
+  <p>Read the line that begins <code>tool</code>. The amount is still 1,500 and the unit is still <code>meters</code>: the model converted nothing. The code multiplied by 1.0936 and stored 1,640 whole yards beside the phrase the swimmer typed. Nothing in the arguments says who swam. That came from <code>1111</code>.</p>
+  <p>The second turn carried the same id, <code class="nb">msg-0001</code>. The model asked for the same tool, the insert found a row with that key already there and did nothing, and the reply says <q>Already logged</q>. The day total is 3,640 both times.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 3</p>
+<pre><code><span class="cmd">$ npm run chat -- 1111 "Actually today should be 2,400 yards" msg-0002</span>
+Ada &gt; Actually today should be 2,400 yards
+  tool correct_day {"date":"2026-12-24","amount":2400,"unit":"yards","raw_phrase":"2,400 yards"}
+swimbot (scripted) &gt; 2026-12-24 now stands at 2,400 yards, replacing 2 earlier swims.
+
+<span class="cmd">$ npm run chat -- 1111 "How am I doing?" msg-0003</span>
+Ada &gt; How am I doing?
+  tool query_swims {"view":"panel","date":null}
+swimbot (scripted) &gt; Today 2,400 yards. Week to date 2,400 yards over 1 swim day. Month to date 4,200 yards. Year to date 4,200 yards over 2 swim days.</code></pre>
+  </div>
+  <p>The correction replaced the day's two swims, 2,000 and 1,640, with one of 2,400. The question needed a tool too: the model cannot know a total, so it asks for one.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 4 · the two week-by-week turns were recorded two minutes later</p>
+<pre><code><span class="cmd">$ npm run chat -- 2222 "I did 3,200 yards yesterday" msg-0004</span>
+Ben &gt; I did 3,200 yards yesterday
+  tool log_swim {"date":"2026-12-23","amount":3200,"unit":"yards","raw_phrase":"3,200 yards"}
+swimbot (scripted) &gt; Logged 3,200 yards on 2026-12-23. Day total: 3,200 yards.
+
+<span class="cmd">$ npm run chat -- 1111 "week by week please" msg-0010</span>
+Ada &gt; week by week please
+  tool query_swims {"view":"week_by_week","date":null}
+swimbot (scripted) &gt; Last 12 completed weeks, most recent first. Best week began 2026-12-14: 1,800 yards.
+
+<span class="cmd">$ npm run chat -- 2222 "week by week please" msg-0011</span>
+Ben &gt; week by week please
+  tool query_swims {"view":"week_by_week","date":null}
+swimbot (scripted) &gt; Last 12 completed weeks, most recent first. No swims in any of them.</code></pre>
+  </div>
+  <p>The swimmer wrote <q>yesterday</q> and the tool received <code class="nb">2026-12-23</code>. The model made that step, from a line in its instructions that says what today is in New York, and the code then checked the date. Ben's weeks are empty for a reason from demonstration 3: every swim of Ben's is in the week in progress, and the list holds completed weeks.</p>
+  <div class="transcript">
+    <p class="transcript-label">Recorded 24 December 2026 · step 5</p>
+<pre><code><span class="cmd">$ npm run chat -- 2222 "I swam 900 yards on 2026-12-26" msg-0006</span>
+Ben &gt; I swam 900 yards on 2026-12-26
+  tool log_swim {"date":"2026-12-26","amount":900,"unit":"yards","raw_phrase":"900 yards"}  -&gt; error
+swimbot (scripted) &gt; I could not do that: 2026-12-26 is in the future. Today is 2026-12-24.
+
+<span class="cmd">$ npm run chat -- 2222 "delete my last swim" msg-0007</span>
+Ben &gt; delete my last swim
+  tool delete_swims {"which":"most_recent","date":null}
+swimbot (scripted) &gt; Deleted the most recent swim: 3,200 yards on 2026-12-23.
+
+<span class="cmd">$ npm run chat -- 1111 "What is the weather like?" msg-0008</span>
+Ada &gt; What is the weather like?
+swimbot (scripted) &gt; I can log a swim, correct a day, delete swims, or total them up.
+
+<span class="cmd">$ npm run chat -- 9999 hello msg-0009</span>
+Error: No swimmer has the code 9999.</code></pre>
+  </div>
+  <p>Four different endings. <strong>The future date</strong> broke a rule in the code. The tool's result went back marked as an error, and the model turned it into a sentence: nothing was thrown, and nothing was written. <strong>The delete</strong> took the swim logged last. <strong>The weather</strong> has no tool line: the model answered without calling anything. <strong>The code 9999</strong> stopped before the model was asked, so there is no turn at all.</p>
+  <div class="transcript broad">
+    <p class="transcript-label">Recorded 24 December 2026 · step 6 · endpoint name replaced</p>
+<pre><code><span class="cmd">$ npm run sql -- "SELECT id::int, swimmer_id, swim_date::text, yards, raw_phrase, request_id FROM swims ORDER BY id"</span>
+-- ep-example-123456 (pooled connection)
+<span class="tbl">┌─────────┬────┬────────────┬──────────────┬───────┬───────────────┬────────────────────────────────────────────┐
+│ (index) │ id │ swimmer_id │ swim_date    │ yards │ raw_phrase    │ request_id                                 │
+├─────────┼────┼────────────┼──────────────┼───────┼───────────────┼────────────────────────────────────────────┤
+│ 0       │ 9  │ 2          │ '2026-12-22' │ 3000  │ '3000 yards'  │ 'cli-f2078b9d-1425-42f2-b6e2-5bec2dd388ba' │
+│ 1       │ 10 │ 1          │ '2026-12-14' │ 1800  │ '1800 yards'  │ 'cli-0965629d-72f1-4ec8-b659-ddda7cbb8fc9' │
+│ 2       │ 15 │ 1          │ '2026-12-24' │ 2400  │ '2,400 yards' │ '1:msg-0002:0'                             │
+└─────────┴────┴────────────┴──────────────┴───────┴───────────────┴────────────────────────────────────────────┘</span>
+(3 rows)</code></pre>
+  </div>
+  <p>Read the last column. The two ids that begin <code class="nb">cli-</code> were made by the terminal command in demonstration 3. The third, <code class="nb">1:msg-0002:0</code>, is swimmer 1, message <code class="nb">msg-0002</code>, first tool call of the turn: the correction. A retry of that message would build exactly the same key. <a href="../lessons/0005-the-chatbot-calls-tools.html#twice">Lesson 5</a> explains each part.</p>
+
+  <div class="callout ds">
+    <p class="callout-title">What an agent might do here</p>
+    <p>Asked to "let the chatbot log swims", a coding agent's shortest route is one tool called <code>run_sql</code>, or a <code>log_swim</code> that takes a <code>swimmer_id</code>. Both work in the demonstration. The first lets a sentence delete a table, and the second lets one swimmer write in another's name. Ask instead for a short list of named tools with no argument for identity, and for a test that fails if such an argument ever appears. The kit has one.</p>
+  </div>
+
+  <div class="callout ask">
+    <p class="callout-title">Practise on tools of your own</p>
+    <p>The <a href="../tutor.html#tools">tools tutor</a> asks you to design the tools for a small app of your own, and then tries to misuse them.</p>
+  </div>
+
+  <p class="meta">Recorded on 24 December 2026 against Postgres 18.7 on Neon, with the kit's scripted stand-in in place of a model. The endpoint name is replaced. The swimmers Ada and Ben are invented.</p>
+
+  <nav class="pager" aria-label="Related pages">
+    <a href="0003-four-verbs-from-the-terminal.html"><span>Demonstration 3</span>The four verbs from the terminal</a>
+    <a class="next" href="0005-break-it-and-get-it-back.html"><span>Demonstration 5</span>Break it, and get it back</a>
+  </nav>
+</article>
+</main>
+
+<footer class="site-footer">
+  <div class="inner">
+    <p>Neon on Vercel: a short module for graduate students who build for customers with coding agents. The swimmers Ada and Ben, and every swim in the examples, are invented.</p>
+    <p>Sources are linked where they are used, and the annotated list is on the <a href="../resources.html">Resources</a> page.</p>
+  </div>
+</footer>
+</body>
+</html>

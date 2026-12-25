@@ -1,0 +1,31 @@
+# Instructor-only material: the lecture deck, the demonstration scripts, worked solutions,
+# research notes and checkers. Kept out of the public repository on purpose.
+instructor/
+
+# Review checklists are for the instructor's eyes only.
+*-CHECKLIST.docx
+
+# Build output
+node_modules/
+_site/
+assets/js/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.log
+~$*
+
+# The starter kit, when it is installed and run in place
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.data/
+.vercel/
+.neon
+.env
+.env.local
+.env.*.local
+
+# Local Claude Code state
+.claude/settings.local.json
